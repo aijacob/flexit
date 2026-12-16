@@ -4,7 +4,7 @@
 
 **You shipped it. Now flex it.**
 
-Turn any project, website or CLI into a launch video with a real voiceover, an original score cut to the beat, burned-in subtitles, and every social format from one timeline. Then get launch copy for X, LinkedIn, Show HN, Reddit and Product Hunt, checked against each platform's limits.
+Turn any project, website or CLI into a launch, feature, ad or demo video with a real voiceover, an original score cut to the beat, burned-in subtitles, and every social format from one timeline: Reels, TikTok and Shorts (9:16), YouTube (16:9), feeds (4:5 and 1:1). Then get post captions written for each platform's current rules.
 
 <img src="docs/demo.gif" alt="FlexIt's own launch video: a headline reading 'You shipped it. Nobody saw it.', a terminal running npx flexit-cli render, three feature cards, a CI snippet, and the install command" width="760">
 
@@ -16,15 +16,50 @@ Turn any project, website or CLI into a launch video with a real voiceover, an o
 
 | File | For |
 |---|---|
-| `flexit-landscape.mp4` (1920×1080) | X, YouTube, Product Hunt, LinkedIn |
-| `flexit-vertical.mp4` (1080×1920) | Reels, TikTok, Shorts, Stories, with text kept clear of each app's buttons |
-| `flexit-square.mp4` (1080×1080) | LinkedIn and Instagram feeds |
+| `flexit-vertical.mp4` (1080×1920, 9:16) | Reels, TikTok, Shorts, Stories, with text kept clear of each app's buttons |
+| `flexit-landscape.mp4` (1920×1080, 16:9) | YouTube, X, Product Hunt, websites |
+| `flexit-portrait.mp4` (1080×1350, 4:5) | Instagram, LinkedIn and Facebook feeds |
+| `flexit-square.mp4` (1080×1080, 1:1) | Any feed |
 | `poster-*.jpg` | Thumbnails, also baked in as frame 0 so every platform shows the right still |
 | `captions.srt`, `captions.vtt` | Subtitles to upload; they are also burned in for muted autoplay |
 | `readme.gif`, `readme.mp4` | A loop for your README, kept under GitHub's size limit |
 | `check-report.md` | Measured quality gates: contrast, safe zones, reading time, loudness, secrets |
-| `launch-kit.md`, `share-copy.txt` | Copy for each platform, length-checked |
+| `launch-kit.md`, `share-copy.txt` | Post captions for each platform with the file to upload, the cover, where the link goes, and a posting checklist |
 | `credits.txt` | Every credit the video needs (voice, footage, fonts) |
+
+## It asks first
+
+A TikTok ad and an investor update are different videos. Before planning, FlexIt asks (or the agent asks you):
+
+- **What it is for**: launch, new feature, paid ad, demo, investor update, hiring, event, teaser. This changes the story, the length and the ending.
+- **Where it will be posted**, which picks the aspect ratios: Reels, TikTok, Shorts (9:16), YouTube and X (16:9), Instagram and LinkedIn feeds (4:5), square, GitHub README.
+- **Design style**: `studio`, `minimal`, `editorial`, `kinetic`, `brutal` or `terminal`.
+- **Subtitles** and their look: `box` (CapCut style), `karaoke`, `single` word, `pop`, `clean`, `loud`.
+- **Post captions**: whether to write the copy for each platform too.
+- Voice, audience, length, call to action, tone and music if it can't tell from the project.
+
+`flexit brief` asks in the terminal; `flexit brief --set purpose=ad platforms=reels,tiktok style=kinetic` answers without prompts; agents ask the same questions with their question tool. Answers live in `flexit/brief.json` and set every default.
+
+## Six design styles
+
+| `studio` | `minimal` | `editorial` | `kinetic` | `brutal` | `terminal` |
+|---|---|---|---|---|---|
+| Dark, soft glow, cards with depth | No effects, hairlines, space | Serif headlines, printed rules | Oversized type, colour-block flips, hard cuts | Thick borders, offset shadows | Mono type, phosphor glow, scanlines |
+
+Styles use your brand colours; they change type, surfaces, motion and subtitle defaults.
+
+## Post captions that follow each platform's current rules
+
+`flexit kit --guide` prints what works on each platform right now, and `flexit kit` checks your copy against it. For example:
+
+- Instagram's 5-hashtag cap.
+- Threads' single topic tag.
+- The link goes in the first reply on X and the first comment on LinkedIn, where links in the post cost reach.
+- On Instagram and TikTok it's "link in bio".
+- The search keyword goes in the first line of TikTok and Reels captions and in the first 40 characters of a Shorts title.
+- No #fyp and no "like this" bait.
+
+It even checks that your keyword is **said or shown in the first 3 seconds of the video**, because TikTok and Instagram search read speech and on-screen text. The rules were researched in December 2026, and the sources are in [platforms.md](skills/flexit/references/platforms.md).
 
 ## Why it is different
 
@@ -96,7 +131,8 @@ Brand colors, fonts, logo, install command and pronunciations live in `flexit.co
 
 | Command | What it does |
 |---|---|
-| `flexit init` | Starts `flexit.config.json` and `flexit/timeline.json` |
+| `flexit init` | Starts `flexit.config.json` and `flexit/timeline.json`, then asks the brief |
+| `flexit brief` | Purpose, platforms and aspect ratios, style, subtitles, post captions, voice, length (`--set k=v`, `--json`) |
 | `flexit preview` | Stills of every scene and transition plus contact sheets and a vertical safe-zone overlay |
 | `flexit render` | All formats, captions, README loop, credits, checks. `--draft`, `--formats`, `--no-voice`, `--no-music`, `--no-captions`, `--stems` |
 | `flexit check` | The quality gates without rendering video |
@@ -106,7 +142,8 @@ Brand colors, fonts, logo, install command and pronunciations live in `flexit.co
 | `flexit shoot <url\|file>` | Screenshots; `--full`, `--mobile`, `--steps steps.json` for a click-through |
 | `flexit stock search <query>` | Pexels or Pixabay clips (`--photo`, `--orientation portrait`) |
 | `flexit stock get pexels:<id>` | Download with its credit recorded |
-| `flexit kit` | Check `kit.json` copy and write `launch-kit.md` |
+| `flexit kit` | Check `kit.json` post captions against each platform's rules and write `launch-kit.md` |
+| `flexit kit --guide` | What works on each platform now: hooks, hashtags, links, keywords |
 | `flexit doctor` | What is installed, what is missing, how to fix it |
 
 ## Voice, music, sound

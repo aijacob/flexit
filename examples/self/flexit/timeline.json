@@ -4,6 +4,7 @@
   "formats": [
     "landscape",
     "vertical",
+    "portrait",
     "square"
   ],
   "audio": {
@@ -27,7 +28,7 @@
       "id": "hook",
       "type": "title",
       "beats": 4,
-      "kicker": "flexit",
+      "kicker": "flexit \u00b7 launch videos from your code",
       "text": "You shipped it.\nNobody *saw* it.",
       "vo": "You shipped it. Nobody saw it."
     },

@@ -148,13 +148,16 @@
     landscape: { x: 0.065 * W, top: 0.09 * H, bottom: 0.09 * H, capTop: 0.80 * H, capH: 0.13 * H, capSize: 4.6 * U, capW: 0.8 * W },
     square: { x: 0.07 * W, top: 0.08 * H, bottom: 0.08 * H, capTop: 0.785 * H, capH: 0.145 * H, capSize: 4.8 * U, capW: 0.86 * W },
     vertical: { x: 0.135 * W, top: 0.135 * H, bottom: 0.20 * H, capTop: 0.655 * H, capH: 0.12 * H, capSize: 5.6 * U, capW: 0.72 * W },
+    portrait: { x: 0.075 * W, top: 0.075 * H, bottom: 0.08 * H, capTop: 0.79 * H, capH: 0.13 * H, capSize: 5 * U, capW: 0.84 * W },
   }[F.name];
+  if (D.captions.style === 'single') { SAFE.capSize *= 1.7; }
   const contentBottom = capOn ? H - SAFE.capTop + (F.name === 'vertical' ? 0.015 * H : 0.01 * H) : SAFE.bottom;
   css('--safe-x', SAFE.x + 'px'); css('--safe-top', SAFE.top + 'px'); css('--content-bottom', contentBottom + 'px');
   css('--cap-top', SAFE.capTop + 'px'); css('--cap-h', SAFE.capH + 'px'); css('--cap-size', SAFE.capSize + 'px'); css('--cap-w', SAFE.capW + 'px');
   const CONTENT = { x: SAFE.x, y: SAFE.top, w: W - 2 * SAFE.x, h: H - SAFE.top - contentBottom };
 
-  const stage = el('div', `fmt-${F.name} tone-${TL.tone}`, document.body);
+  const STYLE = TL.look.style || 'studio';
+  const stage = el('div', `fmt-${F.name} tone-${TL.tone} style-${STYLE}`, document.body);
   stage.id = 'stage';
   if (light) stage.classList.add('light');
   const bgLayer = el('div', 'layer', stage);
@@ -164,6 +167,7 @@
   const vignette = el('div', null, stage); vignette.id = 'vignette';
   const capLayer = el('div', `cap-${D.captions.style}`, stage); capLayer.id = 'captions';
   const grainCanvas = el('canvas', null, stage); grainCanvas.id = 'grain';
+  if (TL.look.scanlines) { const sl = el('div', null, stage); sl.id = 'scanlines'; }
 
   // ---------- registry ----------
   const events = [];
@@ -262,7 +266,7 @@
     if (s.kicker) { kick = el('div', 'kicker', box); el('span', 'dot', kick); kickT = el('span', null, kick, s.kicker); }
     const title = el('div', 'display t-title', box);
     const spans = kinetic(title, s.text || '');
-    const big = F.name === 'vertical' ? 12.5 : F.name === 'square' ? 11 : 10.5;
+    const big = (F.name === 'vertical' ? 12.5 : F.name === 'square' || F.name === 'portrait' ? 11 : 10.5) * (STYLE === 'kinetic' ? 1.35 : 1);
     const explicit = String(s.text || '').split('\n').length;
     fit(title, { max: (s.size || 1) * big * U, min: 4.5 * U, lines: s.lines || (explicit > 1 ? explicit : F.name === 'vertical' ? 4 : 3), width: CONTENT.w * (s.align === 'left' ? 0.92 : 1) });
     let sub;
@@ -863,6 +867,19 @@
     } else if (s.bg && typeof s.bg === 'string' && s.bg !== TL.look.bg) {
       bgUpd = buildBg(s.bg, sbg);
     }
+    // Kinetic style: text scenes alternate onto a solid accent field with inverted colours.
+    const flipIdx = TL.scenes.indexOf(s);
+    if (TL.look.flip && flipIdx % 2 === 1 && ['title', 'stat', 'quote', 'outro', 'features'].includes(s.type) && !s.bg) {
+      const onA = (la + 0.05) / 0.0535 >= 1.05 / (la + 0.05) ? '#0B0B0E' : '#FFFFFF';
+      sbg.style.background = c.accent;
+      node.style.setProperty('--fg', onA);
+      node.style.setProperty('--muted', `color-mix(in srgb, ${onA} 78%, ${c.accent})`);
+      const bgOk = (Math.max(lum(c.bg), la) + 0.05) / (Math.min(lum(c.bg), la) + 0.05) >= 3;
+      node.style.setProperty('--accent', bgOk ? c.bg : onA);
+      node.style.setProperty('--surface', `color-mix(in srgb, ${onA} 10%, ${c.accent})`);
+      node.style.setProperty('--on-accent', c.accent);
+      node.classList.add('inv');
+    }
     const build = S[s.type] || S.title;
     const upd = build(s, cam);
     node.style.display = 'none';
@@ -934,18 +951,31 @@
       capWords = [];
       if (cue) {
         capBox = el('div', 'cap', capLayer);
-        cue.words.forEach((w) => { capWords.push(el('span', 'cw', capBox, w.text)); });
+        cue.words.forEach((w) => { capWords.push(el('span', 'cw', capBox, D.captions.style === 'single' ? w.text.replace(/[,.;:]+$/, '') : w.text)); });
       }
     }
     if (!cue) return;
+    const style = D.captions.style;
     const p = prog(t, cue.start, cue.start + 0.12);
     capBox.style.opacity = E.outCubic(p);
-    capBox.style.transform = `translateY(${(1 - E.outCubic(p)) * 0.8 * U}px) scale(${0.97 + 0.03 * E.outCubic(p)})`;
+    if (style !== 'single') capBox.style.transform = `translateY(${(1 - E.outCubic(p)) * 0.8 * U}px) scale(${0.97 + 0.03 * E.outCubic(p)})`;
+    let active = -1;
     cue.words.forEach((w, i) => {
       const on = t >= w.start && t < (cue.words[i + 1] ? cue.words[i + 1].start : cue.end);
-      capWords[i].classList.toggle('on', on && D.captions.style !== 'clean' ? true : on);
-      capWords[i].style.transform = '';
+      if (on) active = i;
+      capWords[i].classList.toggle('on', on);
+      capWords[i].classList.toggle('said', t >= w.start);
     });
+    if (style === 'single') {
+      // one word at a time; hold the last word until the cue ends
+      const idx = active >= 0 ? active : cue.words.findLastIndex((w) => t >= w.start);
+      capWords.forEach((cw, i) => { cw.style.display = i === idx ? '' : 'none'; });
+      const w = cue.words[Math.max(0, idx)];
+      const q = E.outBack(prog(t, w.start, w.start + 0.14));
+      capBox.style.transform = `scale(${0.8 + 0.2 * q})`;
+    } else if (style === 'box') {
+      capWords.forEach((cw, i) => { cw.style.transform = i === active ? `scale(${1 + 0.06 * E.outBack(prog(t, cue.words[i].start, cue.words[i].start + 0.12))})` : ''; });
+    }
   }
   // register caption readables for checks
   if (capOn) cues.forEach((q) => readables.push({ caption: true, start: q.start, end: q.end, text: q.words.map((w) => w.text).join(' '), scene: null }));

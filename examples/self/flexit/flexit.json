@@ -74,6 +74,10 @@
       "video": "flexit-vertical.mp4",
       "poster": "poster-vertical.jpg"
     },
+    "portrait": {
+      "video": "flexit-portrait.mp4",
+      "poster": "poster-portrait.jpg"
+    },
     "square": {
       "video": "flexit-square.mp4",
       "poster": "poster-square.jpg"

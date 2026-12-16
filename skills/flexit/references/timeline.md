@@ -6,20 +6,46 @@ One file describes the whole video. Every format (16:9, 9:16, 1:1) is rendered f
 {
   "title": "Tidepool",
   "tone": "app-store",
-  "formats": ["landscape", "vertical", "square"],
+  "formats": ["vertical", "landscape", "portrait"],
+  "look": { "style": "kinetic" },
   "audio": {
     "voice": { "enabled": true, "provider": "auto", "voice": "af_heart", "speed": 1.05 },
     "music": { "mood": "corporate", "bpm": 112, "key": "D major", "seed": 7 },
     "sfx": true,
     "lufs": -14
   },
-  "captions": { "enabled": true, "style": "pop" },
+  "captions": { "enabled": true, "style": "box" },
   "poster": { "scene": "hook", "at": 0.8 },
   "scenes": [ ... ]
 }
 ```
 
-Brand (colors, fonts, logo, url, install, handle, pronounce) lives in `flexit.config.json` at the project root; a `brand` object in the timeline overrides it.
+Brand (colors, fonts, logo, url, install, handle, pronounce) lives in `flexit.config.json` at the project root; a `brand` object in the timeline overrides it. Answers in `flexit/brief.json` fill any of `formats`, `tone`, `look.style`, `captions` and `audio.voice` the timeline leaves out.
+
+| Formats | Size | For |
+|---|---|---|
+| `vertical` (9:16) | 1080×1920 | Reels, TikTok, Shorts, Stories |
+| `landscape` (16:9) | 1920×1080 | YouTube, X, Product Hunt, websites |
+| `portrait` (4:5) | 1080×1350 | Instagram, LinkedIn and Facebook feeds |
+| `square` (1:1) | 1080×1080 | Any feed |
+
+| `look.style` | Look |
+|---|---|
+| `studio` | Dark, soft glow, cards with depth (default) |
+| `minimal` | No effects, hairline borders, lots of space |
+| `editorial` | Serif headlines, left aligned, printed rules |
+| `kinetic` | Oversized type, text scenes flip onto a solid accent field, hard cuts |
+| `brutal` | Thick borders, hard offset shadows, flat colour |
+| `terminal` | Mono type, phosphor glow, scanlines |
+
+| `captions.style` | Look |
+|---|---|
+| `box` | Spoken word in a solid accent box (CapCut style) |
+| `karaoke` | Words light up as they are said |
+| `single` | One big word at a time |
+| `pop` | Dark pill, spoken word in accent |
+| `clean` | White with shadow |
+| `loud` | Heavy uppercase with outline |
 
 ## Common scene fields
 

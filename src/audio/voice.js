@@ -193,7 +193,10 @@ export async function speakLine(text, opts, cacheDir) {
   const final = path.join(dir, `${key}.wav`);
   const meta = path.join(dir, `${key}.json`);
   if (exists(final) && exists(meta)) return { file: final, ...JSON.parse(fs.readFileSync(meta, 'utf8')) };
-  const raw = path.join(dir, `${key}.raw.wav`);
+  // per-process temp names so parallel renders sharing the cache never collide
+  const tag = `${process.pid}-${Math.random().toString(36).slice(2, 8)}`;
+  const raw = path.join(dir, `${key}.${tag}.raw.wav`);
+  const tmpFinal = path.join(dir, `${key}.${tag}.wav`);
   let alignment = null;
   if (provider === 'kokoro') await kokoroTTS(spoken, { voice, speed: opts.speed }, raw);
   else if (provider === 'elevenlabs') alignment = await elevenTTS(spoken, { ...opts, voice }, raw);
@@ -207,11 +210,13 @@ export async function speakLine(text, opts, cacheDir) {
     `atrim=start=${lead.toFixed(3)}`, 'asetpts=PTS-STARTPTS',
     'areverse', 'silenceremove=start_periods=1:start_threshold=-48dB:start_silence=0.05', 'areverse',
     'highpass=f=75', 'equalizer=f=3500:t=q:w=1.2:g=2', 'acompressor=threshold=-21dB:ratio=3:attack=6:release=90:makeup=2',
-  ].join(','), '-ar', '48000', '-ac', '1', '-c:a', 'pcm_s16le', final]);
-  const clip = readWav(final);
+  ].join(','), '-ar', '48000', '-ac', '1', '-c:a', 'pcm_s16le', tmpFinal]);
+  const clip = readWav(tmpFinal);
   const wordsT = alignment ? alignFromChars(pairs, alignment, lead) : estimateWordTimes(pairs, clip.channels[0], clip.rate);
   const info = { dur: +clip.duration.toFixed(3), words: wordsT, provider, voice };
-  fs.writeFileSync(meta, JSON.stringify(info));
+  fs.renameSync(tmpFinal, final);
+  fs.writeFileSync(meta + `.${tag}`, JSON.stringify(info));
+  fs.renameSync(meta + `.${tag}`, meta);
   try { fs.unlinkSync(raw); } catch { /* fine */ }
   return { file: final, ...info };
 }

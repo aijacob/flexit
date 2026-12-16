@@ -9,6 +9,7 @@
   "formats": [
     "landscape",
     "vertical",
+    "portrait",
     "square"
   ],
   "issues": [
@@ -27,7 +28,13 @@
     {
       "level": "info",
       "code": "size",
-      "msg": "square is 18.8 MB; Discord free accounts cap uploads at 10 MB",
+      "msg": "portrait is 23.1 MB; Discord free accounts cap uploads at 10 MB",
+      "format": "portrait"
+    },
+    {
+      "level": "info",
+      "code": "size",
+      "msg": "square is 18.7 MB; Discord free accounts cap uploads at 10 MB",
       "format": "square"
     }
   ]

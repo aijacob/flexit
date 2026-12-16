@@ -1,0 +1,73 @@
+{
+  "purpose": "launch",
+  "audience": "developers",
+  "platforms": [
+    "reels",
+    "tiktok",
+    "shorts",
+    "x",
+    "linkedin",
+    "threads",
+    "bluesky",
+    "showhn",
+    "reddit",
+    "producthunt",
+    "readme"
+  ],
+  "formats": [
+    "vertical",
+    "landscape",
+    "portrait"
+  ],
+  "style": "studio",
+  "tone": "default",
+  "length": 30,
+  "cta": "install",
+  "subtitles": {
+    "enabled": true,
+    "style": "pop"
+  },
+  "postCaptions": true,
+  "kitPlatforms": [
+    "instagram",
+    "tiktok",
+    "youtubeShorts",
+    "x",
+    "linkedin",
+    "threads",
+    "bluesky",
+    "showhn",
+    "reddit",
+    "producthunt"
+  ],
+  "voice": {
+    "enabled": true,
+    "voice": "am_michael"
+  },
+  "music": {},
+  "notes": null,
+  "answers": {
+    "platforms": [
+      "reels",
+      "tiktok",
+      "shorts",
+      "x",
+      "linkedin",
+      "threads",
+      "bluesky",
+      "showhn",
+      "reddit",
+      "producthunt",
+      "readme"
+    ],
+    "style": "studio",
+    "subtitles": "pop",
+    "postCaptions": "yes",
+    "voice": "male-us",
+    "audience": "developers",
+    "length": "30",
+    "cta": "install",
+    "purpose": "launch"
+  },
+  "updatedAt": "2026-12-16T14:42:01.135Z"
+}

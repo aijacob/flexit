@@ -10,8 +10,8 @@ inputs:
     description: Path to the timeline file
     default: flexit/timeline.json
   formats:
-    description: Comma-separated formats (landscape, vertical, square)
-    default: landscape,vertical,square
+    description: Comma-separated formats (vertical, landscape, portrait, square). Empty uses the timeline or flexit/brief.json
+    default: ''
   draft:
     description: Render at half resolution
     default: 'false'
@@ -69,7 +69,8 @@ runs:
       id: render
       shell: bash
       run: |
-        ARGS=(render "${{ inputs.timeline }}" --formats "${{ inputs.formats }}")
+        ARGS=(render "${{ inputs.timeline }}")
+        [ -n "${{ inputs.formats }}" ] && ARGS+=(--formats "${{ inputs.formats }}")
         [ "${{ inputs.draft }}" = "true" ] && ARGS+=(--draft)
         [ "${{ inputs.voice }}" = "false" ] && ARGS+=(--no-voice)
         set +e

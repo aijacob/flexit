@@ -10,6 +10,9 @@ ${c.bold('flexit')} ${c.dim('· you shipped it, now flex it')}
 
 ${c.bold('Usage')}
   flexit init [dir]                     Start a flexit/ folder with a config and a timeline
+  flexit brief                          Answer what the video is for, where it plays, style,
+                                        subtitles and post captions (--json lists the questions,
+                                        --set key=value ... answers without prompts)
   flexit render [timeline.json]         Render every format, captions, README GIF, checks
   flexit preview [timeline.json]        Stills of every scene and cut (fast, for review)
   flexit check [timeline.json]          Run the quality gates without rendering video
@@ -20,12 +23,13 @@ ${c.bold('Usage')}
   flexit stock search <query>           Search Pexels/Pixabay footage (--photo for photos)
   flexit stock get <pexels:ID> [--as name]  Download a clip or photo with its credit
   flexit stock add <file> --credit "..."    Register your own footage
-  flexit kit [dir]                      Check kit.json copy and write launch-kit.md
+  flexit kit [dir]                      Check kit.json post copy and write launch-kit.md
+  flexit kit --guide [x,linkedin,...]   What works on each platform now (hooks, hashtags, links)
   flexit doctor                         Check ffmpeg, browser, voice engine and keys
   flexit schema                         Print scene types, tones, moods and transitions
 
 ${c.bold('Render options')}
-  --formats landscape,vertical,square   Pick formats (16:9, 9:16, 1:1)
+  --formats landscape,vertical,square,portrait   Pick formats (16:9, 9:16, 1:1, 4:5)
   --draft                               Half resolution, fast encode
   --no-voice  --no-music  --no-captions --no-gif
   --out <dir>   --workers <n>   --name <file prefix>   --stems
@@ -119,10 +123,26 @@ export async function main(argv) {
   const common = { formats: a.formats, voice: a.voice === false ? false : undefined, music: a.music === false ? false : undefined, captions: a.captions === false ? false : undefined, draft: !!a.draft, out: a.out, autofit: a.autofit };
 
   switch (cmd) {
-    case 'init': init(a._[1]); return 0;
+    case 'init': {
+      init(a._[1]);
+      if (process.stdin.isTTY && a.brief !== false) {
+        const { runBrief } = await import('./brief.js');
+        await runBrief(path.resolve(a._[1] || 'flexit'), { quick: true });
+      }
+      return 0;
+    }
+    case 'brief': {
+      const { runBrief, QUESTIONS, parseSet } = await import('./brief.js');
+      if (a.json) { console.log(JSON.stringify(QUESTIONS, null, 2)); return 0; }
+      const dir = path.resolve(a.dir || 'flexit');
+      const set = parseSet([...(a._.slice(1)), ...(a.set && a.set !== true ? [a.set] : [])].filter((x) => x.includes('=')));
+      await runBrief(dir, { set, quick: !!a.quick });
+      return 0;
+    }
     case 'doctor': return (await doctor()) ? 0 : 1;
     case 'schema': {
-      console.log(JSON.stringify({ sceneTypes: SCENE_TYPES, transitions: TRANSITIONS, tones: Object.keys(TONES), moods: Object.keys(MOODS), formats: Object.fromEntries(Object.entries(FORMATS).map(([k, v]) => [k, `${v.w}x${v.h} ${v.label}`])) }, null, 2));
+      const { STYLES, CAPTION_STYLES } = await import('./timeline.js');
+      console.log(JSON.stringify({ sceneTypes: SCENE_TYPES, transitions: TRANSITIONS, styles: Object.fromEntries(Object.entries(STYLES).map(([k, v]) => [k, v.label])), subtitleStyles: CAPTION_STYLES, tones: Object.keys(TONES), moods: Object.keys(MOODS), formats: Object.fromEntries(Object.entries(FORMATS).map(([k, v]) => [k, `${v.w}x${v.h} ${v.label}: ${v.platforms}`])) }, null, 2));
       return 0;
     }
     case 'render': {
@@ -201,8 +221,14 @@ export async function main(argv) {
       throw new FlexitError('Usage: flexit stock search|get|add ...');
     }
     case 'kit': {
-      const { buildKit, EXAMPLE_KIT } = await import('./kit.js');
+      const { buildKit, EXAMPLE_KIT, guide } = await import('./kit.js');
       if (a.example) { console.log(JSON.stringify(EXAMPLE_KIT, null, 2)); return 0; }
+      if (a.guide) {
+        const bdir = path.resolve(a._[1] || 'flexit');
+        const b = exists(path.join(bdir, 'brief.json')) ? readJSON(path.join(bdir, 'brief.json')) : null;
+        console.log(guide(typeof a.guide === 'string' ? a.guide.split(',') : b?.kitPlatforms));
+        return 0;
+      }
       const dir = path.resolve(a._[1] || (exists('flexit') ? 'flexit' : '.'));
       const { loadConfig } = await import('./timeline.js');
       const r = buildKit(dir, { config: loadConfig(dir).data });

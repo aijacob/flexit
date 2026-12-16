@@ -6,7 +6,20 @@ export const FORMATS = {
   landscape: { w: 1920, h: 1080, label: '16:9', platforms: 'X, LinkedIn, YouTube, Product Hunt' },
   vertical: { w: 1080, h: 1920, label: '9:16', platforms: 'Reels, TikTok, Shorts, Stories' },
   square: { w: 1080, h: 1080, label: '1:1', platforms: 'LinkedIn feed, Instagram feed, X' },
+  portrait: { w: 1080, h: 1350, label: '4:5', platforms: 'Instagram feed, LinkedIn feed, Facebook feed' },
 };
+export const FORMAT_ALIASES = { '16:9': 'landscape', '9:16': 'vertical', '1:1': 'square', '4:5': 'portrait', reels: 'vertical', tiktok: 'vertical', shorts: 'vertical', stories: 'vertical', youtube: 'landscape', feed: 'portrait' };
+
+/** Design styles: how the video looks. Independent of tone (how it moves and sounds). */
+export const STYLES = {
+  studio: { bg: 'aura', grain: 0.05, caption: 'pop', label: 'Dark, glowing, polished product film' },
+  minimal: { bg: 'solid', grain: 0, caption: 'clean', transition: 'fade', display: 'Inter', label: 'Quiet, lots of space, thin lines, no effects' },
+  editorial: { bg: 'solid', grain: 0.03, caption: 'clean', transition: 'fade', display: 'Instrument Serif', label: 'Magazine serif headlines, rules, left-aligned' },
+  kinetic: { bg: 'solid', grain: 0, caption: 'box', transition: 'cut', display: 'Archivo Black', flip: true, label: 'Huge type that fills the frame, color-block scene flips' },
+  brutal: { bg: 'grid', grain: 0, caption: 'box', transition: 'cut', display: 'Archivo Black', label: 'Neo-brutalist: thick borders, hard shadows, flat color' },
+  terminal: { bg: 'solid', grain: 0.04, caption: 'karaoke', transition: 'cut', display: 'JetBrains Mono', body: 'JetBrains Mono', scanlines: true, label: 'Retro CRT: mono type, scanlines, phosphor glow' },
+};
+export const CAPTION_STYLES = { box: 'Spoken word in a solid accent box (CapCut style)', karaoke: 'Words light up as they are said', single: 'One big word at a time', pop: 'Dark pill, spoken word in accent', clean: 'Plain white with shadow', loud: 'Heavy uppercase with outline' };
 
 export const SCENE_TYPES = ['title', 'terminal', 'screen', 'flow', 'features', 'stat', 'code', 'footage', 'quote', 'outro', 'html'];
 export const TRANSITIONS = ['cut', 'fade', 'push', 'wipe', 'zoom', 'flash', 'rise'];
@@ -45,14 +58,28 @@ export function loadTimeline(file, overrides = {}) {
   const raw = readJSON(file);
   const base = path.dirname(path.resolve(file));
   const cfg = loadConfig(base);
-  return normalise(raw, { base, config: cfg.data, configFile: cfg.file, ...overrides });
+  const briefFile = path.join(base, 'brief.json');
+  const brief = exists(briefFile) ? readJSON(briefFile) : null;
+  return normalise(raw, { base, config: cfg.data, configFile: cfg.file, brief, ...overrides });
 }
 
-export function normalise(raw, { base, config = {}, configFile = null, formats, voice, music, captions, draft } = {}) {
+export function normalise(raw, { base, config = {}, configFile = null, brief = null, formats, voice, music, captions, draft } = {}) {
   const errors = [], warnings = [];
   const tl = structuredClone(raw);
   tl.base = base;
   tl.configFile = configFile;
+  // The brief (answers about this video) fills anything the timeline leaves unset.
+  const B = brief || {};
+  tl.brief = brief;
+  if (!tl.tone && B.tone) tl.tone = B.tone;
+  if (!tl.formats && B.formats) tl.formats = B.formats;
+  tl.look = { ...(B.style ? { style: B.style } : {}), ...(tl.look || {}) };
+  if (B.subtitles) tl.captions = { enabled: B.subtitles.enabled, style: B.subtitles.style, ...(tl.captions || {}) };
+  if (B.voice) tl.audio = { ...(tl.audio || {}), voice: { enabled: B.voice.enabled, ...(B.voice.voice ? { voice: B.voice.voice } : {}), ...((tl.audio || {}).voice || {}) } };
+  if (B.music) tl.audio = { ...(tl.audio || {}), music: { ...(B.music.enabled === false ? { enabled: false } : {}), ...(B.music.mood ? { mood: B.music.mood } : {}), ...((tl.audio || {}).music || {}) } };
+  const styleName = tl.look.style || config.look?.style || config.style || 'studio';
+  if (!STYLES[styleName]) errors.push(`unknown style "${styleName}" (${Object.keys(STYLES).join(', ')})`);
+  const style = STYLES[styleName] || STYLES.studio;
   const toneName = (tl.tone || config.tone || 'default');
   const tone = TONES[toneName] || TONES.default;
   if (!TONES[toneName]) tl.toneDirection = toneName; // freeform direction kept for the record
@@ -66,17 +93,20 @@ export function normalise(raw, { base, config = {}, configFile = null, formats, 
   brand.colors = { ...DEFAULT_COLORS, ...(config.colors || {}), ...(brand.colors || {}) };
   for (const [k, v] of Object.entries(brand.colors)) if (!HEX.test(v)) errors.push(`brand color ${k} must be hex (#RRGGBB), got ${v}`);
   brand.fonts = {
-    display: tone.display, body: tone.body, mono: 'JetBrains Mono',
+    display: style.display || tone.display, body: style.body || tone.body, mono: 'JetBrains Mono',
     ...(config.fonts || {}), ...(brand.fonts || {}),
   };
+  // A style that defines its own type wins over brand fonts unless the timeline pins them.
+  if (style.display && !tl.brand?.fonts?.display && styleName !== 'studio') brand.fonts.display = style.display;
+  if (style.body && !tl.brand?.fonts?.body) brand.fonts.body = style.body;
   for (const k of ['logo', 'url', 'handle', 'tagline', 'install']) brand[k] = brand[k] ?? config[k] ?? null;
   tl.brand = brand;
 
   // Formats
   let fmts = formats || tl.formats || config.formats || ['landscape', 'vertical', 'square'];
   if (typeof fmts === 'string') fmts = fmts.split(',').map((s) => s.trim());
-  fmts = fmts.map((f) => ({ '16:9': 'landscape', '9:16': 'vertical', '1:1': 'square' }[f] || f));
-  for (const f of fmts) if (!FORMATS[f]) errors.push(`unknown format "${f}" (landscape, vertical, square)`);
+  fmts = fmts.map((f) => FORMAT_ALIASES[String(f).toLowerCase()] || f);
+  for (const f of fmts) if (!FORMATS[f]) errors.push(`unknown format "${f}" (landscape 16:9, vertical 9:16, square 1:1, portrait 4:5)`);
   tl.formats = [...new Set(fmts)];
   tl.draft = !!draft;
 
@@ -110,9 +140,11 @@ export function normalise(raw, { base, config = {}, configFile = null, formats, 
   tl.captions = {
     enabled: captions ?? (tl.captions?.enabled ?? config.captions?.enabled ?? true),
     burn: tl.captions?.burn ?? config.captions?.burn ?? true,
-    style: tl.captions?.style || config.captions?.style || tone.caption,
+    style: tl.captions?.style || config.captions?.style || (styleName !== 'studio' ? style.caption : tone.caption),
   };
-  tl.look = { bg: tone.bg, grain: tone.grain, transition: tone.transition, ...(config.look || {}), ...(tl.look || {}) };
+  if (!CAPTION_STYLES[tl.captions.style]) errors.push(`unknown subtitle style "${tl.captions.style}" (${Object.keys(CAPTION_STYLES).join(', ')})`);
+  const styleLook = styleName !== 'studio' ? { bg: style.bg, grain: style.grain, ...(style.transition ? { transition: style.transition } : {}) } : {};
+  tl.look = { bg: tone.bg, grain: tone.grain, transition: tone.transition, ...styleLook, ...(config.look || {}), ...(tl.look || {}), style: styleName, flip: !!style.flip, scanlines: !!style.scanlines };
 
   // Scenes
   if (!Array.isArray(tl.scenes) || tl.scenes.length === 0) errors.push('timeline needs a non-empty "scenes" array');
