@@ -100,10 +100,17 @@ export async function runChecks(P, { browser, outputs = {}, gif = null } = {}) {
             const p10 = L[Math.floor(L.length * 0.1)], p50 = L[Math.floor(L.length * 0.5)], p90 = L[Math.floor(L.length * 0.9)];
             const large = b.fontSize >= 24 || (b.fontSize >= 18.66 && b.weight >= 700);
             const need = large ? 3 : 4.5;
-            for (const col of b.colors.length ? b.colors : [b.color]) {
+            for (const entry of b.colors.length ? b.colors : [b.color]) {
+              const [col, solid] = entry.split('|');
               const c = parseRgb(col);
               if (!c || c.a < 0.2) continue;
               const lt = lum(c.r, c.g, c.b);
+              if (solid) {
+                const s = parseRgb(solid);
+                const r = ratio(lt, lum(s.r, s.g, s.b));
+                if (r < need) add('error', 'contrast', `${label} contrast ${r.toFixed(2)}:1 against its own ${solid} fill on ${fmt} (needs ${need}:1)`, { format: fmt, scene: b.scene, fix: 'pick an accent colour that contrasts with the text on it' });
+                continue;
+              }
               const med = ratio(lt, p50);
               const worst = Math.min(ratio(lt, p10), ratio(lt, p90));
               if (med < need) add('error', 'contrast', `${label} contrast ${med.toFixed(2)}:1 on ${fmt} (needs ${need}:1) for colour ${col}`, { format: fmt, scene: b.scene, fix: 'darken the background behind it, add a scrim, or change the text colour' });

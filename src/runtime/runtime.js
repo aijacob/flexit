@@ -421,7 +421,9 @@
     const fs = (s.fontSize || (F.name === 'landscape' ? (L.land ? 2.3 : 2.5) : F.name === 'vertical' ? 3.2 : 2.6)) * U;
     win.style.fontSize = fs + 'px';
     const rowH = fs * 1.45;
-    const visRows = s.rows || (F.name === 'vertical' ? 13 : F.name === 'square' ? 11 : L.land ? 13 : 12);
+    // Short output gets a window that fits it; long output scrolls inside the default height.
+    const needRows = (D.term[s.id] || []).reduce((a, c) => a + 1 + c.lines.length, 0) + (F.name === 'landscape' ? 1 : 2);
+    const visRows = s.rows || Math.max(5, Math.min(needRows, F.name === 'vertical' ? 13 : F.name === 'square' ? 11 : L.land ? 13 : 12));
     const screenH = visRows * rowH;
     screen.style.height = screenH + 4.4 * U + 'px';
     if (F.name !== 'landscape' || !L.land) win.classList.add('wrap');
@@ -1038,7 +1040,9 @@
       const cs = getComputedStyle(node);
       const colors = new Set();
       let minFs = Infinity, minW = 400;
-      const walk = (n) => { if ([...n.childNodes].some((k) => k.nodeType === 3 && k.textContent.trim())) { const st = getComputedStyle(n); colors.add(st.color); const fz = parseFloat(st.fontSize); if (fz < minFs) { minFs = fz; minW = +st.fontWeight || 400; } } for (const k of n.children) walk(k); };
+      // Text sitting on its own solid fill (a subtitle word box, a CTA pill) is judged against that fill, not the scene.
+      const solidBg = (n) => { for (let e = n; e && e !== node.parentElement; e = e.parentElement) { const m = getComputedStyle(e).backgroundColor.match(/rgba?\(([^)]+)\)/); if (m) { const p = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); if ((p[3] ?? 1) > 0.9) return getComputedStyle(e).backgroundColor; } } return null; };
+      const walk = (n) => { if ([...n.childNodes].some((k) => k.nodeType === 3 && k.textContent.trim())) { const st = getComputedStyle(n); const sb = solidBg(n); colors.add(sb ? `${st.color}|${sb}` : st.color); const fz = parseFloat(st.fontSize); if (fz < minFs) { minFs = fz; minW = +st.fontWeight || 400; } } for (const k of n.children) walk(k); };
       walk(node);
       out.push({ i, scene: r.scene, caption: !!r.caption, text: r.text, x: b.left, y: b.top, w: b.width, h: b.height, overflowX: node.scrollWidth > node.clientWidth + 2 && cs.overflow !== 'visible', fontSize: Number.isFinite(minFs) ? minFs : parseFloat(cs.fontSize), weight: Number.isFinite(minFs) ? minW : +cs.fontWeight || 400, color: cs.color, colors: [...colors], visible: cs.visibility !== 'hidden' && +cs.opacity > 0.05 && visFrac > 0.5 });
     });

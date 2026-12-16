@@ -90,7 +90,7 @@ Other agents (Cursor, Codex, Copilot, Gemini CLI, opencode):
 npx skills add https://github.com/aijacob/flexit --skill flexit
 ```
 
-The skill reads your code, records real output, writes the script and timeline, reviews stills, renders, fixes anything the checks flag, and writes the launch copy.
+The skill asks what the video is for and where it will be posted, reads your code, records real output, writes the script and checks its length before rendering, reviews stills, renders, fixes anything the checks flag, and writes the post captions. A complete worked example ships with it.
 
 ### By hand
 
