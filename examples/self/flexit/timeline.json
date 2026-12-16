@@ -1,0 +1,107 @@
+{
+  "title": "FlexIt",
+  "tone": "default",
+  "formats": [
+    "landscape",
+    "vertical",
+    "square"
+  ],
+  "audio": {
+    "music": {
+      "mood": "uplifting",
+      "bpm": 118,
+      "key": "F major",
+      "seed": 7
+    }
+  },
+  "captions": {
+    "enabled": true,
+    "style": "pop"
+  },
+  "poster": {
+    "scene": "reveal",
+    "at": 0.85
+  },
+  "scenes": [
+    {
+      "id": "hook",
+      "type": "title",
+      "beats": 4,
+      "kicker": "flexit",
+      "text": "You shipped it.\nNobody *saw* it.",
+      "vo": "You shipped it. Nobody saw it."
+    },
+    {
+      "id": "reveal",
+      "type": "title",
+      "beats": 6,
+      "drop": true,
+      "text": "One command turns your repo into a *launch video*.",
+      "vo": "FlexIt turns your repo into a launch video. One command."
+    },
+    {
+      "id": "run",
+      "type": "terminal",
+      "beats": 10,
+      "heading": "Real output.\nNo mockups.",
+      "command": "npx flexit-cli render",
+      "cast": "render.cast",
+      "highlight": [
+        -1
+      ],
+      "vo": "It writes the voiceover, scores the music, and renders every format."
+    },
+    {
+      "id": "feats",
+      "type": "features",
+      "beats": 8,
+      "title": "Everything a launch needs",
+      "items": [
+        {
+          "label": "Voiceover",
+          "detail": "Kokoro runs free and offline"
+        },
+        {
+          "label": "Subtitles",
+          "detail": "Burned in, plus SRT and VTT"
+        },
+        {
+          "label": "Every format",
+          "say": "format",
+          "detail": "16:9, 9:16, 1:1 and a README GIF"
+        }
+      ],
+      "vo": "Voiceover, subtitles, every format. One timeline."
+    },
+    {
+      "id": "editor",
+      "type": "stat",
+      "beats": 6,
+      "from": 90,
+      "value": 0,
+      "unit": " min",
+      "label": "spent in a video editor",
+      "vo": "Time in a video editor? Zero."
+    },
+    {
+      "id": "ci",
+      "type": "code",
+      "beats": 6,
+      "heading": "Ship it from CI",
+      "filename": ".github/workflows/release.yml",
+      "code": "- uses: aijacob/flexit@v1\n  with:\n    timeline: flexit/timeline.json\n    attach-to-release: true",
+      "highlight": [
+        1
+      ],
+      "vo": "Run it in CI, and every release gets a video."
+    },
+    {
+      "id": "outro",
+      "type": "outro",
+      "beats": 6,
+      "text": "FlexIt",
+      "sub": "You shipped it. Now flex it.",
+      "vo": "FlexIt. Now flex it."
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "viewport": {
+    "w": 1440,
+    "h": 900
+  },
+  "steps": [
+    {
+      "image": "step-1.png",
+      "action": "type",
+      "target": {
+        "x": 0.1875,
+        "y": 0.3778,
+        "w": 0.5049,
+        "h": 0.0656
+      },
+      "text": "eggs, spinach, feta"
+    },
+    {
+      "image": "step-2.png",
+      "action": "click",
+      "target": {
+        "x": 0.7008,
+        "y": 0.3778,
+        "w": 0.1117,
+        "h": 0.0656
+      }
+    },
+    {
+      "image": "step-3.png",
+      "action": "none"
+    }
+  ]
+}

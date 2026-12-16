@@ -1,0 +1,89 @@
+{
+  "version": 1,
+  "command": "node ../../bin/flexit.js render",
+  "cols": 80,
+  "exitCode": 0,
+  "recordedAt": "2026-12-16T13:55:20.613Z",
+  "events": [
+    [
+      0.076,
+      "\u001b[38;5;208m▸\u001b[0m Voiceover: 3 lines with kokoro (af_heart)\n"
+    ],
+    [
+      0.077,
+      "  \u001b[2mhook: 1.66s  \"Inbox zero, by breakfast.\"\u001b[0m\n"
+    ],
+    [
+      0.077,
+      "  \u001b[2mhow: 2.85s  \"Overnight, it sorts, drafts, and waits for your yes.\"\u001b[0m\n"
+    ],
+    [
+      0.077,
+      "  \u001b[2moutro: 1.24s  \"Tidepool. Sleep in.\"\u001b[0m\n"
+    ],
+    [
+      0.078,
+      "  \u001b[2mscene hook: stretched 4→5 beats to fit its voiceover (1.66s)\u001b[0m\n"
+    ],
+    [
+      0.619,
+      "  \u001b[2mscene how: +1 beat so its text can be read\u001b[0m\n"
+    ],
+    [
+      0.766,
+      "\u001b[38;5;208m▸\u001b[0m \u001b[1mTidepool\u001b[0m: 3 scenes, 10.71s at 112 bpm, landscape + vertical + square\n"
+    ],
+    [
+      0.97,
+      "\u001b[38;5;208m▸\u001b[0m Audio: score, sound design, mix\n"
+    ],
+    [
+      1.987,
+      "  \u001b[2mscore: corporate, D major, 112 bpm, drop at 2.68s\u001b[0m\n"
+    ],
+    [
+      2.973,
+      "  \u001b[2mmix: input -14.8 LUFS → target -14 LUFS, music ducked -11 dB under voice\u001b[0m\n"
+    ],
+    [
+      2.975,
+      "\u001b[38;5;208m▸\u001b[0m Rendering landscape 1920×1080 (16:9)\n"
+    ],
+    [
+      22.327,
+      "  \u001b[2mlandscape: 321 frames in 19.4s\u001b[0m\n"
+    ],
+    [
+      23.048,
+      "\u001b[32m✓\u001b[0m flexit/flexit-landscape.mp4\n\u001b[38;5;208m▸\u001b[0m Rendering vertical 1080×1920 (9:16)\n"
+    ],
+    [
+      42.736,
+      "  \u001b[2mvertical: 321 frames in 19.7s\u001b[0m\n"
+    ],
+    [
+      43.46,
+      "\u001b[32m✓\u001b[0m flexit/flexit-vertical.mp4\n\u001b[38;5;208m▸\u001b[0m Rendering square 1080×1080 (1:1)\n"
+    ],
+    [
+      58.002,
+      "  \u001b[2msquare: 321 frames in 14.5s\u001b[0m\n"
+    ],
+    [
+      58.671,
+      "\u001b[32m✓\u001b[0m flexit/flexit-square.mp4\n"
+    ],
+    [
+      62.249,
+      "\u001b[32m✓\u001b[0m readme.gif (800px, 1.6 MB) and readme.mp4\n"
+    ],
+    [
+      62.252,
+      "\u001b[38;5;208m▸\u001b[0m Checks\n"
+    ],
+    [
+      64.776,
+      "\u001b[32m✓\u001b[0m 0 errors, 0 warnings → check-report.md\n\u001b[32m✓\u001b[0m Done in 65s → flexit\n"
+    ]
+  ]
+}

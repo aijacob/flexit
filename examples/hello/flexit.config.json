@@ -1,0 +1,9 @@
+{
+  "name": "Tidepool",
+  "tagline": "Your inbox, sorted while you sleep.",
+  "url": "tidepool.example",
+  "install": "brew install tidepool",
+  "colors": { "bg": "#0B1220", "fg": "#EEF3FF", "accent": "#4DA3FF", "accent2": "#7CF2C8", "muted": "#93A0BA", "surface": "#141D31" },
+  "fonts": { "display": "Inter", "body": "Inter", "mono": "JetBrains Mono" },
+  "voice": { "provider": "kokoro", "voice": "af_heart" }
+}

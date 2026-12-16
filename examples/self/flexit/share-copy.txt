@@ -1,0 +1,5 @@
+I built FlexIt: point it at a repo and get a launch video with a voiceover, an original score cut to the beat, subtitles, and 16:9, 9:16 and 1:1 versions.
+
+This video is FlexIt's own launch, made with one command.
+
+https://github.com/aijacob/flexit

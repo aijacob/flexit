@@ -1,0 +1,63 @@
+{
+  "generator": "flexit",
+  "version": 1,
+  "title": "Tidepool",
+  "duration": 10.7143,
+  "fps": 30,
+  "bpm": 112,
+  "key": "D major",
+  "voice": {
+    "provider": "kokoro",
+    "voice": "af_heart"
+  },
+  "music": {
+    "generated": true,
+    "mood": "corporate"
+  },
+  "scenes": [
+    {
+      "id": "hook",
+      "type": "title",
+      "start": 0,
+      "dur": 2.6786,
+      "vo": "Inbox zero, by breakfast."
+    },
+    {
+      "id": "how",
+      "type": "features",
+      "start": 2.6786,
+      "dur": 4.8214,
+      "vo": "Overnight, it sorts, drafts, and waits for your yes."
+    },
+    {
+      "id": "outro",
+      "type": "outro",
+      "start": 7.5,
+      "dur": 3.2143,
+      "vo": "Tidepool. Sleep in."
+    }
+  ],
+  "outputs": {
+    "landscape": {
+      "video": "flexit-landscape.mp4",
+      "poster": "poster-landscape.jpg"
+    },
+    "vertical": {
+      "video": "flexit-vertical.mp4",
+      "poster": "poster-vertical.jpg"
+    },
+    "square": {
+      "video": "flexit-square.mp4",
+      "poster": "poster-square.jpg"
+    }
+  },
+  "captions": {
+    "srt": "captions.srt",
+    "vtt": "captions.vtt",
+    "cues": 4
+  },
+  "readme": {
+    "gif": "readme.gif",
+    "mp4": "readme.mp4"
+  }
+}

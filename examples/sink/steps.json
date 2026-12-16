@@ -1,0 +1,1 @@
+[ { "action": "type", "selector": "#q", "text": "eggs, spinach, feta" }, { "action": "click", "selector": "#go" } ]

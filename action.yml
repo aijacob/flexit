@@ -1,0 +1,109 @@
+name: FlexIt launch video
+description: Render a launch video (voiceover, original music, subtitles, 16:9 / 9:16 / 1:1, README GIF) from flexit/timeline.json, and optionally attach it to a release.
+author: Athul Iyju Jacob
+branding:
+  icon: film
+  color: orange
+
+inputs:
+  timeline:
+    description: Path to the timeline file
+    default: flexit/timeline.json
+  formats:
+    description: Comma-separated formats (landscape, vertical, square)
+    default: landscape,vertical,square
+  draft:
+    description: Render at half resolution
+    default: 'false'
+  voice:
+    description: Generate the voiceover ('false' to skip)
+    default: 'true'
+  fail-on-check-errors:
+    description: Fail the job when the quality checks report errors
+    default: 'true'
+  attach-to-release:
+    description: Upload the videos, captions and GIF to the release that triggered the run (or `release-tag`)
+    default: 'false'
+  release-tag:
+    description: Release tag to attach to (defaults to the triggering release)
+    default: ''
+  artifact-name:
+    description: Name of the uploaded workflow artifact
+    default: flexit-launch-video
+
+outputs:
+  dir:
+    description: Folder that holds the rendered files
+    value: ${{ steps.render.outputs.dir }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+
+    - name: Install ffmpeg
+      shell: bash
+      run: |
+        if ! command -v ffmpeg >/dev/null; then
+          if [ "$RUNNER_OS" = "Linux" ]; then sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg;
+          elif [ "$RUNNER_OS" = "macOS" ]; then brew install ffmpeg;
+          else choco install ffmpeg -y; fi
+        fi
+
+    - name: Install FlexIt
+      shell: bash
+      run: |
+        npm install --prefix "${{ github.action_path }}" --omit=dev --no-audit --no-fund
+        npx --prefix "${{ github.action_path }}" playwright install --with-deps chromium
+
+    - name: Cache voice model and clips
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/flexit
+        key: flexit-${{ runner.os }}-${{ hashFiles(inputs.timeline) }}
+        restore-keys: flexit-${{ runner.os }}-
+
+    - name: Render
+      id: render
+      shell: bash
+      run: |
+        ARGS=(render "${{ inputs.timeline }}" --formats "${{ inputs.formats }}")
+        [ "${{ inputs.draft }}" = "true" ] && ARGS+=(--draft)
+        [ "${{ inputs.voice }}" = "false" ] && ARGS+=(--no-voice)
+        set +e
+        node "${{ github.action_path }}/bin/flexit.js" "${ARGS[@]}"
+        CODE=$?
+        set -e
+        echo "dir=$(dirname "${{ inputs.timeline }}")" >> "$GITHUB_OUTPUT"
+        if [ -f "$(dirname "${{ inputs.timeline }}")/check-report.md" ]; then cat "$(dirname "${{ inputs.timeline }}")/check-report.md" >> "$GITHUB_STEP_SUMMARY"; fi
+        if [ $CODE -eq 2 ] && [ "${{ inputs.fail-on-check-errors }}" != "true" ]; then CODE=0; fi
+        exit $CODE
+
+    - name: Upload artifact
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: |
+          ${{ steps.render.outputs.dir }}/*.mp4
+          ${{ steps.render.outputs.dir }}/*.jpg
+          ${{ steps.render.outputs.dir }}/*.gif
+          ${{ steps.render.outputs.dir }}/*.srt
+          ${{ steps.render.outputs.dir }}/*.vtt
+          ${{ steps.render.outputs.dir }}/*.md
+          ${{ steps.render.outputs.dir }}/credits.txt
+        if-no-files-found: warn
+
+    - name: Attach to release
+      if: inputs.attach-to-release == 'true'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        TAG="${{ inputs.release-tag }}"
+        [ -z "$TAG" ] && TAG="${{ github.event.release.tag_name }}"
+        if [ -z "$TAG" ]; then echo "No release tag; skipping upload."; exit 0; fi
+        D="${{ steps.render.outputs.dir }}"
+        gh release upload "$TAG" "$D"/flexit-*.mp4 "$D"/readme.gif "$D"/captions.srt --clobber

@@ -1,0 +1,90 @@
+# timeline.json
+
+One file describes the whole video. Every format (16:9, 9:16, 1:1) is rendered from it; layouts adapt per format.
+
+```json
+{
+  "title": "Tidepool",
+  "tone": "app-store",
+  "formats": ["landscape", "vertical", "square"],
+  "audio": {
+    "voice": { "enabled": true, "provider": "auto", "voice": "af_heart", "speed": 1.05 },
+    "music": { "mood": "corporate", "bpm": 112, "key": "D major", "seed": 7 },
+    "sfx": true,
+    "lufs": -14
+  },
+  "captions": { "enabled": true, "style": "pop" },
+  "poster": { "scene": "hook", "at": 0.8 },
+  "scenes": [ ... ]
+}
+```
+
+Brand (colors, fonts, logo, url, install, handle, pronounce) lives in `flexit.config.json` at the project root; a `brand` object in the timeline overrides it.
+
+## Common scene fields
+
+| Field | Meaning |
+|---|---|
+| `id` | unique name, used in reports |
+| `type` | one of the types below |
+| `beats` | length in music beats (default 4). At 118 bpm a beat is 0.51 s. `duration` in seconds also works; it snaps to the grid |
+| `vo` | voiceover line for this scene. The scene stretches to fit it |
+| `transition` | how this scene comes in: `cut`, `fade`, `push`, `wipe`, `zoom`, `flash`, `rise` (tone sets the default) |
+| `drop` | `true` on the reveal scene: the music drops here |
+| `poster` | `true` to use this scene's settled frame as the thumbnail |
+| `bg` | `"aura"`, `"grid"`, `"spot"`, `"solid"`, or `{ "footage": "stock/clip.mp4", "dim": 0.7 }` / `{ "image": "shots/hero.png", "dim": 0.6 }` |
+
+Text fields accept light markup: `*word*` accent color, `_word_` second accent, `==word==` highlighter. `\n` forces a line break.
+
+Any image or footage field can be per-format: `{ "landscape": "a.png", "vertical": "b.png", "square": "a.png" }`.
+
+## Scene types
+
+### title
+Big kinetic headline.
+`kicker` (small label above), `text` (required), `sub`, `align` (`center` | `left`), `size` (scale, default 1), `style` (`rise` | `fade` | `pop` | `blur`).
+
+### terminal
+A real command typed and its real output streamed in, scaled to fit the scene.
+`heading`, `sub`, `command`, `cast` (from `flexit term record`), or `output` (raw text with ANSI colors), or `lines` (array). `highlight`: line indexes (negative counts from the end) or substrings to glow at the end. `commands`: array of `{ command, cast|output|lines, highlight }` for several in a row. `windowTitle`, `prompt` (default `$`), `typeSpeed` (chars/s, default 26), `fontSize` (in units), `rows`.
+When `command` is set alongside `cast`, it replaces the recorded command line (use the public form, e.g. `npx your-tool`).
+
+### code
+A snippet in an editor window, lines appearing in order.
+`heading`, `sub`, `filename`, `code` (string with `\n`), `highlight` (1-based line numbers), `fontSize`.
+
+### screen
+A screenshot in a frame with a slow camera move.
+`image`, `frame` (`browser` | `phone` | `none`), `url` (browser bar text), `heading`, `sub`, `focus` `{x,y,w,h}` (0 to 1 of the image) to zoom into, `scroll` (0 to 1: pan down a tall full-page shot), `highlight` `{x,y,w,h}` to ring.
+
+### flow
+A click-through: screenshots with a cursor that moves, clicks and types.
+`steps`: `[{ image, action: click|type|hover|none, target: {x,y,w,h}, text }]` (exactly what `flexit shoot --steps` writes to `flow.json`; prefix image paths with the shots folder). `frame`, `url`, `heading`, `zoom` (camera follow, default 1.18).
+
+### features
+2 to 4 cards that land one by one. If the voiceover says an item's name, its card lands on that word.
+`title`, `items`: `[{ label, detail, say }]` (`say` = the word to sync to, if different from the label).
+
+### stat
+A number that counts up (or down with `from`). Real numbers only.
+`value`, `from`, `prefix`, `unit`, `label`, `source`.
+
+### quote
+A real quote from a real person who said it publicly.
+`quote`, `author`, `align`.
+
+### footage
+Full-bleed stock or own footage with a headline over a scrim.
+`src` (video or image, or per-format object), `text`, `sub`, `textAt` (`left` | `bottom`), `dim` (scrim strength %, default 82 to 88), `from` (start offset in the clip, s), `speed`.
+
+### outro
+Logo or wordmark, tagline, call to action, handle, optional QR.
+`text` (wordmark if no logo), `logo` (svg/png, defaults to brand logo), `sub`, `cta` (defaults to brand install command, then url), `ctaStyle` (`solid` | `ghost`), `handle`, `qr` (`true` for the brand url, or a url).
+
+### html
+Escape hatch for custom layouts or the project's own components.
+`html` (string or .html file), `css` (string or .css file), `align`. Animate any element with `data-in="rise|fade|pop|blur|left|right|scale|draw" data-at="0.4" data-dur="0.6"`; add `data-words` to animate word by word, `data-readable` to include it in reading-time and contrast checks, `data-fit="8"` to auto-fit text to a max size in units, `data-sfx="pop"` to trigger a sound.
+
+## Units and safe areas
+
+Sizes are in units: 1 unit = 1% of the frame's short side (10.8 px at 1080p). FlexIt keeps all text inside each platform's safe area (vertical: between 13% and 80% of the height, clear of the right-side buttons) and above the subtitle band. `flexit check` measures this.

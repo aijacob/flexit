@@ -1,0 +1,9 @@
+{
+  "title": "Tidepool",
+  "tone": "app-store",
+  "scenes": [
+    { "id": "hook", "type": "title", "beats": 4, "text": "Inbox zero, *by breakfast*.", "vo": "Inbox zero, by breakfast." },
+    { "id": "how", "type": "features", "beats": 8, "drop": true, "title": "Overnight, Tidepool", "items": [ { "label": "Sorts", "detail": "every thread by who needs you" }, { "label": "Drafts", "detail": "replies in your own voice" }, { "label": "Waits", "detail": "for your yes before sending" } ], "vo": "Overnight, it sorts, drafts, and waits for your yes." },
+    { "id": "outro", "type": "outro", "beats": 6, "text": "Tidepool", "vo": "Tidepool. Sleep in." }
+  ]
+}

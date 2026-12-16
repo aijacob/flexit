@@ -1,0 +1,9 @@
+node_modules/
+**/flexit/work/
+**/flexit/preview/
+examples/*/flexit/*.mp4
+examples/*/flexit/*.jpg
+examples/*/flexit/*.gif
+examples/*/flexit/*.wav
+.DS_Store
+*.log

@@ -1,0 +1,1 @@
+{ "name": "Pantry", "tagline": "Dinner from what you already have.", "url": "pantry.example", "colors": { "bg": "#FBF7F0", "fg": "#1D1A16", "accent": "#E2572B", "accent2": "#2F7D5B", "muted": "#6B6358", "surface": "#FFFFFF" }, "fonts": { "display": "Instrument Serif", "body": "Inter", "mono": "JetBrains Mono" } }

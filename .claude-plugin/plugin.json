@@ -1,0 +1,10 @@
+{
+  "name": "flexit",
+  "version": "0.1.0",
+  "description": "Turn any project, site or CLI into a launch video with voiceover, original music, subtitles and every social format, plus launch copy for each platform.",
+  "author": { "name": "Athul Iyju Jacob", "email": "aijacob@oldport.ae", "url": "https://athuliyjujacob.com" },
+  "homepage": "https://github.com/aijacob/flexit",
+  "repository": "https://github.com/aijacob/flexit",
+  "license": "MIT",
+  "keywords": ["launch-video", "video", "voiceover", "subtitles", "marketing", "skills"]
+}

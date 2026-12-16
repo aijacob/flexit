@@ -1,0 +1,83 @@
+{
+  "title": "Pantry",
+  "tone": "polished",
+  "audio": {
+    "voice": {
+      "enabled": false
+    }
+  },
+  "scenes": [
+    {
+      "id": "open",
+      "type": "footage",
+      "beats": 6,
+      "src": "stock/broll.mp4",
+      "text": "What's for *dinner*?",
+      "sub": "You already have the answer in your fridge."
+    },
+    {
+      "id": "site",
+      "type": "screen",
+      "beats": 6,
+      "image": "shots-static/shot.png",
+      "frame": "browser",
+      "url": "pantry.example",
+      "heading": "Meet Pantry",
+      "focus": {
+        "x": 0.1,
+        "y": 0.2,
+        "w": 0.7,
+        "h": 0.35
+      }
+    },
+    {
+      "id": "use",
+      "type": "flow",
+      "beats": 10,
+      "drop": true,
+      "heading": "Type what you have",
+      "url": "pantry.example",
+      "steps": [
+        {
+          "image": "shots/step-1.png",
+          "action": "type",
+          "target": {
+            "x": 0.1875,
+            "y": 0.3778,
+            "w": 0.5049,
+            "h": 0.0656
+          },
+          "text": "eggs, spinach, feta"
+        },
+        {
+          "image": "shots/step-2.png",
+          "action": "click",
+          "target": {
+            "x": 0.7008,
+            "y": 0.3778,
+            "w": 0.1117,
+            "h": 0.0656
+          }
+        },
+        {
+          "image": "shots/step-3.png",
+          "action": "none"
+        }
+      ]
+    },
+    {
+      "id": "custom",
+      "type": "html",
+      "beats": 5,
+      "html": "<div data-in='pop' data-at='0.2' data-readable style='font: 700 80px Inter; color: var(--accent)'>3 dinners</div><div data-in='rise' data-at='0.6' data-readable style='font: 500 36px Inter; margin-top: 16px'>in under 30 minutes</div>"
+    },
+    {
+      "id": "end",
+      "type": "outro",
+      "beats": 6,
+      "text": "Pantry",
+      "cta": "pantry.example",
+      "qr": true
+    }
+  ]
+}

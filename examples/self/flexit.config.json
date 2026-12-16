@@ -1,0 +1,37 @@
+{
+  "name": "FlexIt",
+  "tagline": "You shipped it. Now flex it.",
+  "url": "github.com/aijacob/flexit",
+  "install": "npx flexit-cli init",
+  "handle": "github.com/aijacob/flexit",
+  "colors": {
+    "bg": "#0C0B10",
+    "fg": "#F6F3EC",
+    "accent": "#FF5B1F",
+    "accent2": "#B8F35A",
+    "muted": "#A29EAE",
+    "surface": "#17151D"
+  },
+  "fonts": {
+    "display": "Space Grotesk",
+    "body": "Inter",
+    "mono": "JetBrains Mono"
+  },
+  "voice": {
+    "provider": "kokoro",
+    "voice": "am_michael",
+    "speed": 1.12
+  },
+  "pronounce": {
+    "FlexIt": "Flex it",
+    "FlexIt.": "Flex it.",
+    "CI": "C I",
+    "npx": "N P X",
+    "SRT": "S R T",
+    "README": "read me",
+    "GIF": "gif"
+  },
+  "allow": [
+    "github.com/aijacob/flexit"
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "name": "flexit",
+  "owner": { "name": "Athul Iyju Jacob", "email": "aijacob@oldport.ae" },
+  "metadata": { "description": "FlexIt: launch videos from your code, with voice, music and subtitles." },
+  "plugins": [
+    {
+      "name": "flexit",
+      "source": "./",
+      "description": "Turn any project, site or CLI into a launch video with voiceover, original music, subtitles and every social format.",
+      "version": "0.1.0",
+      "author": { "name": "Athul Iyju Jacob" },
+      "license": "MIT",
+      "keywords": ["launch-video", "voiceover", "subtitles", "marketing"]
+    }
+  ]
+}

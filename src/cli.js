@@ -1,0 +1,216 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { log, c, FlexitError, ffmpegBin, writeJSON, readJSON, exists, setQuiet, pkgRoot, cacheRoot } from './util.js';
+import { exampleTimeline, loadTimeline, TONES, SCENE_TYPES, TRANSITIONS, FORMATS } from './timeline.js';
+import { MOODS } from './audio/music.js';
+
+const HELP = `
+${c.bold('flexit')} ${c.dim('· you shipped it, now flex it')}
+
+${c.bold('Usage')}
+  flexit init [dir]                     Start a flexit/ folder with a config and a timeline
+  flexit render [timeline.json]         Render every format, captions, README GIF, checks
+  flexit preview [timeline.json]        Stills of every scene and cut (fast, for review)
+  flexit check [timeline.json]          Run the quality gates without rendering video
+  flexit voice [timeline.json]          Generate the voiceover only and print its timing
+  flexit music [timeline.json]          Write the score alone to music.wav
+  flexit term record -o demo.cast -- <command>   Run a command and record its output
+  flexit shoot <url|file> [-o dir]      Screenshot a site (or a click-through with --steps)
+  flexit stock search <query>           Search Pexels/Pixabay footage (--photo for photos)
+  flexit stock get <pexels:ID> [--as name]  Download a clip or photo with its credit
+  flexit stock add <file> --credit "..."    Register your own footage
+  flexit kit [dir]                      Check kit.json copy and write launch-kit.md
+  flexit doctor                         Check ffmpeg, browser, voice engine and keys
+  flexit schema                         Print scene types, tones, moods and transitions
+
+${c.bold('Render options')}
+  --formats landscape,vertical,square   Pick formats (16:9, 9:16, 1:1)
+  --draft                               Half resolution, fast encode
+  --no-voice  --no-music  --no-captions --no-gif
+  --out <dir>   --workers <n>   --name <file prefix>   --stems
+
+${c.bold('Keys')} (all optional)
+  ELEVENLABS_API_KEY / OPENAI_API_KEY   Cloud voices (Kokoro runs locally without a key)
+  PEXELS_API_KEY / PIXABAY_API_KEY      Stock footage search
+`;
+
+function parse(argv) {
+  const args = { _: [] };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--') { args['--'] = argv.slice(i + 1); break; }
+    if (a.startsWith('--no-')) { args[a.slice(5)] = false; continue; }
+    if (a.startsWith('--')) {
+      const [k, v] = a.slice(2).split('=');
+      if (v != null) args[k] = v;
+      else if (argv[i + 1] && !argv[i + 1].startsWith('-')) args[k] = argv[++i];
+      else args[k] = true;
+      continue;
+    }
+    if (/^-[a-z]$/.test(a)) { const k = { '-o': 'out', '-f': 'formats', '-q': 'quiet', '-h': 'help' }[a] || a.slice(1); if (k === 'quiet' || k === 'help') args[k] = true; else args[k] = argv[++i]; continue; }
+    args._.push(a);
+  }
+  return args;
+}
+
+function findTimeline(p) {
+  const cands = p ? [p, path.join(p, 'timeline.json')] : ['flexit/timeline.json', 'timeline.json', 'flexit-output/timeline.json'];
+  for (const f of cands) if (exists(f) && fs.statSync(f).isFile()) return path.resolve(f);
+  throw new FlexitError(p ? `No timeline at ${p}` : 'No timeline.json found here.', 'Run `flexit init` first, or pass the path.');
+}
+
+async function doctor() {
+  let ok = true;
+  const row = (good, name, detail) => { console.log(`${good === true ? c.green('✓') : good === false ? c.red('✗') : c.yellow('!')} ${name.padEnd(14)} ${c.dim(detail)}`); if (good === false) ok = false; };
+  row(true, 'node', process.version);
+  const ff = ffmpegBin();
+  if (ff) { const v = spawnSync(ff, ['-version'], { encoding: 'utf8' }).stdout.split('\n')[0]; row(true, 'ffmpeg', `${v.split(' ').slice(0, 3).join(' ')} (${ff})`); }
+  else row(false, 'ffmpeg', 'not found: winget install ffmpeg / brew install ffmpeg / apt install ffmpeg');
+  try {
+    const { launchBrowser } = await import('./browser.js');
+    const b = await launchBrowser();
+    row(true, 'browser', `${b.browserType().name()} ${b.version()}`);
+    await b.close();
+  } catch (e) { row(false, 'browser', `${e.message} ${e.hint || ''}`); }
+  try { await import('kokoro-js'); row(true, 'voice', 'Kokoro (local, free). First run downloads the ~90 MB model.'); }
+  catch { row(process.env.ELEVENLABS_API_KEY || process.env.OPENAI_API_KEY ? true : null, 'voice', process.env.ELEVENLABS_API_KEY ? 'ElevenLabs key set' : process.env.OPENAI_API_KEY ? 'OpenAI key set' : 'kokoro-js missing; falls back to the OS voice. Reinstall flexit-cli to get it.'); }
+  row(process.env.ELEVENLABS_API_KEY ? true : null, 'elevenlabs', process.env.ELEVENLABS_API_KEY ? 'key set' : 'not set (optional)');
+  row(process.env.OPENAI_API_KEY ? true : null, 'openai', process.env.OPENAI_API_KEY ? 'key set' : 'not set (optional)');
+  row(process.env.PEXELS_API_KEY || process.env.PIXABAY_API_KEY ? true : null, 'stock', process.env.PEXELS_API_KEY ? 'Pexels key set' : process.env.PIXABAY_API_KEY ? 'Pixabay key set' : 'no PEXELS_API_KEY / PIXABAY_API_KEY (optional)');
+  row(true, 'cache', cacheRoot());
+  return ok;
+}
+
+function init(dir = 'flexit') {
+  const root = process.cwd();
+  const pkg = exists(path.join(root, 'package.json')) ? readJSON(path.join(root, 'package.json')) : {};
+  const name = pkg.name ? pkg.name.replace(/^@[^/]+\//, '') : path.basename(root);
+  const cfgFile = path.join(root, 'flexit.config.json');
+  if (!exists(cfgFile)) {
+    writeJSON(cfgFile, {
+      name,
+      tagline: pkg.description || '',
+      url: pkg.homepage ? pkg.homepage.replace(/^https?:\/\//, '').replace(/#.*$/, '') : '',
+      install: pkg.bin ? `npx ${pkg.name}` : '',
+      handle: '',
+      colors: { bg: '#0C0B10', fg: '#F6F3EC', accent: '#FF5B1F', accent2: '#B8F35A', muted: '#9A96A6', surface: '#17151D' },
+      fonts: { display: 'Space Grotesk', body: 'Inter', mono: 'JetBrains Mono' },
+      voice: { provider: 'auto' },
+      pronounce: {},
+      allow: [],
+    });
+    log.ok(`flexit.config.json ${c.dim('(brand: colors, fonts, voice, pronunciations)')}`);
+  }
+  const tlFile = path.join(root, dir, 'timeline.json');
+  if (!exists(tlFile)) { writeJSON(tlFile, exampleTimeline(name)); log.ok(`${path.join(dir, 'timeline.json')} ${c.dim('(edit the scenes, then `flexit preview`)')}`); }
+  else log.info(`${tlFile} already exists`);
+  const gi = path.join(root, '.gitignore');
+  const line = `${dir}/work/`;
+  if (exists(gi) && !fs.readFileSync(gi, 'utf8').includes(line)) fs.appendFileSync(gi, `\n${line}\n`);
+}
+
+export async function main(argv) {
+  const a = parse(argv);
+  if (a.quiet) setQuiet(true);
+  const cmd = a._[0];
+  if (!cmd || a.help || cmd === 'help') { console.log(HELP); return 0; }
+  if (cmd === '--version' || cmd === 'version' || a.version) { console.log(readJSON(path.join(pkgRoot(), 'package.json')).version); return 0; }
+  const common = { formats: a.formats, voice: a.voice === false ? false : undefined, music: a.music === false ? false : undefined, captions: a.captions === false ? false : undefined, draft: !!a.draft, out: a.out, autofit: a.autofit };
+
+  switch (cmd) {
+    case 'init': init(a._[1]); return 0;
+    case 'doctor': return (await doctor()) ? 0 : 1;
+    case 'schema': {
+      console.log(JSON.stringify({ sceneTypes: SCENE_TYPES, transitions: TRANSITIONS, tones: Object.keys(TONES), moods: Object.keys(MOODS), formats: Object.fromEntries(Object.entries(FORMATS).map(([k, v]) => [k, `${v.w}x${v.h} ${v.label}`])) }, null, 2));
+      return 0;
+    }
+    case 'render': {
+      const { render } = await import('./render.js');
+      const r = await render(findTimeline(a._[1]), { ...common, workers: a.workers ? +a.workers : undefined, name: a.name, gif: a.gif, stems: !!a.stems });
+      return r.report.errors ? 2 : 0;
+    }
+    case 'preview': {
+      const { preview } = await import('./render.js');
+      const files = await preview(findTimeline(a._[1]), { ...common, at: a.at });
+      if (a.list) for (const f of files) console.log(f);
+      return 0;
+    }
+    case 'check': {
+      const { plan } = await import('./render.js');
+      const { runChecks } = await import('./checks.js');
+      const { launchBrowser } = await import('./browser.js');
+      const P = await plan(findTimeline(a._[1]), common);
+      const b = await launchBrowser();
+      try {
+        const rep = await runChecks(P, { browser: b });
+        for (const i of rep.issues) (i.level === 'error' ? log.err : i.level === 'warn' ? log.warn : log.info)(`${i.code}${i.format ? ` [${i.format}]` : ''}: ${i.msg}${i.fix ? c.dim(` (fix: ${i.fix})`) : ''}`);
+        log[rep.errors ? 'err' : 'ok'](`${rep.errors} errors, ${rep.warnings} warnings`);
+        return rep.errors ? 2 : 0;
+      } finally { await b.close(); }
+    }
+    case 'voice': {
+      const { plan } = await import('./render.js');
+      const P = await plan(findTimeline(a._[1]), common);
+      for (const s of P.tl.scenes) console.log(`${s.id.padEnd(12)} ${s.start.toFixed(2).padStart(6)}s +${s.dur.toFixed(2)}s  ${s.vo ? c.dim(s.vo) : ''}`);
+      console.log(c.dim(`total ${P.tl.duration.toFixed(2)}s, ${P.cues.length} subtitle cues`));
+      return 0;
+    }
+    case 'music': {
+      const { plan } = await import('./render.js');
+      const { renderMusic } = await import('./audio/music.js');
+      const { writeWav } = await import('./audio/wav.js');
+      const P = await plan(findTimeline(a._[1]), common);
+      const tl = P.tl;
+      const drop = tl.scenes.find((s) => s.drop) || tl.scenes[1];
+      const m = renderMusic({ duration: tl.duration, bpm: a.bpm ? +a.bpm : tl.audio.music.bpm, mood: a.mood || tl.audio.music.mood, key: a.key || tl.audio.music.key, seed: a.seed ? +a.seed : tl.audio.music.seed, dropAt: drop?.start || 0, outroAt: tl.scenes[tl.scenes.length - 1].start });
+      const f = path.join(P.outDir, 'music.wav');
+      writeWav(f, m.bus);
+      log.ok(`${path.relative(process.cwd(), f)} ${c.dim(`${m.key}, ${tl.audio.music.bpm} bpm, ${tl.duration.toFixed(1)}s`)}`);
+      return 0;
+    }
+    case 'term': {
+      if (a._[1] !== 'record' || !a['--']?.length) throw new FlexitError('Usage: flexit term record -o demo.cast -- <command ...>');
+      const { recordTerminal } = await import('./capture.js');
+      const out = a.out || 'flexit/demo.cast';
+      const cast = await recordTerminal(a['--'], { out, timeout: a.timeout ? +a.timeout : 60, cols: a.cols ? +a.cols : 80 });
+      log.ok(`${out} ${c.dim(`(${cast.events.length} chunks, exit ${cast.exitCode}, ${(cast.events.at(-1)?.[0] || 0).toFixed(1)}s)`)}`);
+      return 0;
+    }
+    case 'shoot': {
+      if (!a._[1]) throw new FlexitError('Usage: flexit shoot <url|file.html> [-o dir] [--viewport 1440x900] [--mobile] [--full] [--steps steps.json]');
+      const { shoot, readSteps } = await import('./capture.js');
+      await shoot(a._[1], { out: a.out || 'flexit/shots', viewport: a.viewport || '1440x900', mobile: !!a.mobile, full: !!a.full, dark: !!a.dark, steps: readSteps(a.steps) });
+      return 0;
+    }
+    case 'stock': {
+      const stock = await import('./stock.js');
+      const sub = a._[1];
+      const dir = a.dir || 'flexit/stock';
+      if (sub === 'search') {
+        const q = a._.slice(2).join(' ');
+        if (!q) throw new FlexitError('Usage: flexit stock search <query> [--photo] [--orientation landscape|portrait|square] [--provider pexels|pixabay]');
+        const res = await stock.search(q, { type: a.photo ? 'photo' : 'video', provider: a.provider || stock.defaultProvider(), orientation: a.orientation, limit: a.limit ? +a.limit : 8, minDuration: a['min-duration'] ? +a['min-duration'] : 0 });
+        if (a.json) { console.log(JSON.stringify(res, null, 2)); return 0; }
+        for (const r of res) console.log(`${c.bold(r.id.padEnd(18))} ${String(r.width + '×' + r.height).padEnd(11)} ${r.duration ? (r.duration + 's').padEnd(5) : '     '} ${c.dim(`${r.author} · ${r.page}`)}`);
+        if (!res.length) log.warn('nothing found; try a broader query');
+        return 0;
+      }
+      if (sub === 'get') { await stock.get(a._[2], { dir, as: a.as, type: a.photo ? 'photo' : 'video' }); return 0; }
+      if (sub === 'add') { stock.add(a._[2], { dir, as: a.as, credit: a.credit }); return 0; }
+      throw new FlexitError('Usage: flexit stock search|get|add ...');
+    }
+    case 'kit': {
+      const { buildKit, EXAMPLE_KIT } = await import('./kit.js');
+      if (a.example) { console.log(JSON.stringify(EXAMPLE_KIT, null, 2)); return 0; }
+      const dir = path.resolve(a._[1] || (exists('flexit') ? 'flexit' : '.'));
+      const { loadConfig } = await import('./timeline.js');
+      const r = buildKit(dir, { config: loadConfig(dir).data });
+      return r.errors ? 2 : 0;
+    }
+    default:
+      throw new FlexitError(`Unknown command "${cmd}".`, 'Run `flexit help`.');
+  }
+}
+
+export { loadTimeline };

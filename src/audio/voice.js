@@ -1,0 +1,232 @@
+/* Voiceover: local Kokoro by default, ElevenLabs or OpenAI with a key, the OS voice as a last resort.
+   Every clip is cleaned up, trimmed and given word timings for subtitles. */
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { spawnSync } from 'node:child_process';
+import { ffmpeg, hash, mkdirp, exists, log, FlexitError, words as splitWords, cacheRoot } from '../util.js';
+import { readWav } from './wav.js';
+
+export const PROVIDERS = ['kokoro', 'elevenlabs', 'openai', 'system'];
+const KOKORO_MODEL = 'onnx-community/Kokoro-82M-v1.0-ONNX';
+const KOKORO_VOICES = ['af_heart', 'af_alloy', 'af_aoede', 'af_bella', 'af_jessica', 'af_kore', 'af_nicole', 'af_nova', 'af_river', 'af_sarah', 'af_sky', 'am_adam', 'am_echo', 'am_eric', 'am_fenrir', 'am_liam', 'am_michael', 'am_onyx', 'am_puck', 'am_santa', 'bf_emma', 'bf_isabella', 'bm_george', 'bm_lewis', 'bf_alice', 'bf_lily', 'bm_daniel', 'bm_fable'];
+
+async function hasKokoro() { try { await import('kokoro-js'); return true; } catch { return false; } }
+
+export async function pickProvider(pref) {
+  if (pref && pref !== 'auto') return pref;
+  if (await hasKokoro()) return 'kokoro';
+  if (process.env.ELEVENLABS_API_KEY) return 'elevenlabs';
+  if (process.env.OPENAI_API_KEY) return 'openai';
+  return 'system';
+}
+
+/** Spoken form of each written word, from the pronunciation map (keeps captions in the written form). */
+export function spokenWords(text, pronounce = {}) {
+  const map = Object.fromEntries(Object.entries(pronounce).map(([k, v]) => [k.toLowerCase(), v]));
+  return splitWords(text).map((w) => {
+    const m = w.match(/^([("'“]*)(.*?)([)"'”.,!?:;]*)$/);
+    const core = m ? m[2] : w;
+    const hit = map[core.toLowerCase()];
+    return { written: w, spoken: hit ? `${m[1]}${hit}${m[3]}` : w };
+  });
+}
+
+let kokoro = null;
+async function kokoroTTS(text, { voice, speed }, out) {
+  if (!kokoro) {
+    const { KokoroTTS } = await import('kokoro-js');
+    try { const { env } = await import('@huggingface/transformers'); env.cacheDir = path.join(cacheRoot(), 'models'); } catch { /* default cache */ }
+    log.info('loading Kokoro voice model (first run downloads ~90 MB, then it is cached)');
+    kokoro = await KokoroTTS.from_pretrained(KOKORO_MODEL, { dtype: 'q8', device: 'cpu' });
+  }
+  const v = KOKORO_VOICES.includes(voice) ? voice : 'am_michael';
+  const audio = await kokoro.generate(text, { voice: v, speed: speed || 1 });
+  await audio.save(out);
+}
+
+async function elevenTTS(text, { voice, speed, model }, out) {
+  const key = process.env.ELEVENLABS_API_KEY;
+  if (!key) throw new FlexitError('ELEVENLABS_API_KEY is not set.');
+  const id = voice || 'JBFqnCBsd6RMkjVDRZzb';
+  const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(id)}/with-timestamps?output_format=mp3_44100_128`, {
+    method: 'POST',
+    headers: { 'xi-api-key': key, 'content-type': 'application/json' },
+    body: JSON.stringify({ text, model_id: model || 'eleven_multilingual_v2', voice_settings: { stability: 0.45, similarity_boost: 0.8, style: 0.25, speed: Math.min(1.2, Math.max(0.7, speed || 1)) } }),
+  });
+  if (!res.ok) throw new FlexitError(`ElevenLabs error ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  const j = await res.json();
+  const mp3 = out.replace(/\.wav$/, '.mp3');
+  fs.writeFileSync(mp3, Buffer.from(j.audio_base64, 'base64'));
+  await ffmpeg(['-y', '-i', mp3, out]);
+  return j.alignment || null;
+}
+
+async function openaiTTS(text, { voice, speed, model, instructions }, out) {
+  const key = process.env.OPENAI_API_KEY;
+  if (!key) throw new FlexitError('OPENAI_API_KEY is not set.');
+  const body = { model: model || 'gpt-4o-mini-tts', voice: voice || 'ash', input: text, response_format: 'wav', speed: speed || 1 };
+  if (instructions) body.instructions = instructions;
+  const res = await fetch('https://api.openai.com/v1/audio/speech', { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  if (!res.ok) throw new FlexitError(`OpenAI TTS error ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  fs.writeFileSync(out, Buffer.from(await res.arrayBuffer()));
+}
+
+async function systemTTS(text, { speed }, out) {
+  const tmp = path.join(os.tmpdir(), `flexit-${hash(text)}.txt`);
+  fs.writeFileSync(tmp, text);
+  if (process.platform === 'win32') {
+    const rate = Math.round(((speed || 1) - 1) * 10);
+    const ps = `Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.Rate = ${rate}; $s.SetOutputToWaveFile('${out.replace(/'/g, "''")}'); $s.Speak([IO.File]::ReadAllText('${tmp.replace(/'/g, "''")}')); $s.Dispose()`;
+    const r = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', ps], { encoding: 'utf8' });
+    if (r.status !== 0) throw new FlexitError(`Windows speech failed: ${r.stderr}`);
+  } else if (process.platform === 'darwin') {
+    const aiff = out.replace(/\.wav$/, '.aiff');
+    const r = spawnSync('say', ['-r', String(Math.round(180 * (speed || 1))), '-o', aiff, '-f', tmp]);
+    if (r.status !== 0) throw new FlexitError('macOS `say` failed');
+    await ffmpeg(['-y', '-i', aiff, out]);
+  } else {
+    const bin = ['espeak-ng', 'espeak'].find((b) => spawnSync('which', [b]).status === 0);
+    if (!bin) throw new FlexitError('No voice engine found.', 'Install kokoro-js (npm i -g kokoro-js is not enough: reinstall flexit-cli), or set ELEVENLABS_API_KEY / OPENAI_API_KEY, or install espeak-ng.');
+    const r = spawnSync(bin, ['-s', String(Math.round(165 * (speed || 1))), '-w', out, '-f', tmp]);
+    if (r.status !== 0) throw new FlexitError(`${bin} failed`);
+  }
+}
+
+// ---------- word timing ----------
+function syllables(w) {
+  const s = w.toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (!s) return 0.5;
+  if (/^\d+$/.test(s)) return Math.max(1, s.length * 1.1);
+  if (/^[A-Z]{2,5}$/.test(w.replace(/[^A-Za-z]/g, ''))) return s.length * 0.9;
+  const groups = s.replace(/e$/, '').match(/[aeiouy]+/g);
+  return Math.max(1, groups ? groups.length : 1);
+}
+
+/** Speech regions from the clip's energy: [{start, end}] separated by pauses ≥ 90 ms. */
+function speechRegions(samples, rate) {
+  const hop = Math.round(rate * 0.01);
+  const env = [];
+  let peak = 0;
+  for (let i = 0; i + hop <= samples.length; i += hop) {
+    let s = 0; for (let j = i; j < i + hop; j++) s += samples[j] * samples[j];
+    const v = Math.sqrt(s / hop); env.push(v); peak = Math.max(peak, v);
+  }
+  const thr = peak * 0.06;
+  const regions = [];
+  let cur = null, silent = 0;
+  env.forEach((v, k) => {
+    const t = k * 0.01;
+    if (v > thr) { if (!cur) cur = { start: t, end: t }; cur.end = t + 0.01; silent = 0; }
+    else if (cur) { silent++; if (silent >= 9) { regions.push(cur); cur = null; silent = 0; } }
+  });
+  if (cur) regions.push(cur);
+  return regions;
+}
+
+/** Estimate per-word timings by aligning punctuation phrases with detected pauses. */
+export function estimateWordTimes(pairs, samples, rate) {
+  const regions = speechRegions(samples, rate);
+  const total = samples.length / rate;
+  if (!regions.length) regions.push({ start: 0, end: total });
+  // phrases split after punctuation
+  const phrases = [[]];
+  pairs.forEach((p, i) => { phrases[phrases.length - 1].push(i); if (/[,.!?;:—]$/.test(p.written) && i < pairs.length - 1) phrases.push([]); });
+  // merge regions down to phrases count using the biggest gaps
+  let spans;
+  if (regions.length >= phrases.length && phrases.length > 1) {
+    const gaps = regions.slice(1).map((r, i) => ({ i, g: r.start - regions[i].end })).sort((a, b) => b.g - a.g).slice(0, phrases.length - 1).map((x) => x.i).sort((a, b) => a - b);
+    spans = []; let s = 0;
+    for (const gi of gaps) { spans.push({ start: regions[s].start, end: regions[gi].end }); s = gi + 1; }
+    spans.push({ start: regions[s].start, end: regions[regions.length - 1].end });
+  } else {
+    spans = [{ start: regions[0].start, end: regions[regions.length - 1].end }];
+    if (phrases.length > 1) { const all = phrases.flat(); phrases.length = 0; phrases.push(all); }
+  }
+  // Sanity check: if a phrase would be spoken far faster or slower than the rest, the pause match was wrong.
+  if (spans.length > 1) {
+    const w = phrases.map((ph) => ph.reduce((a, i) => a + splitWords(pairs[i].spoken).reduce((x, ww) => x + syllables(ww), 0) + 0.35, 0));
+    const rate = spans.map((sp, k) => (sp.end - sp.start) / w[k]);
+    const avg = (spans[spans.length - 1].end - spans[0].start) / w.reduce((a, b) => a + b, 0);
+    if (rate.some((r) => r < avg / 2.2 || r > avg * 2.2)) {
+      spans = [{ start: spans[0].start, end: spans[spans.length - 1].end }];
+      const all = phrases.flat(); phrases.length = 0; phrases.push(all);
+    }
+  }
+  const out = new Array(pairs.length);
+  phrases.forEach((ph, k) => {
+    const sp = spans[k];
+    const weights = ph.map((i) => splitWords(pairs[i].spoken).reduce((a, w) => a + syllables(w), 0) + 0.35);
+    const sum = weights.reduce((a, b) => a + b, 0);
+    let t = sp.start;
+    ph.forEach((i, j) => { const d = (sp.end - sp.start) * (weights[j] / sum); out[i] = { text: pairs[i].written, start: +t.toFixed(3), end: +(t + d).toFixed(3) }; t += d; });
+  });
+  return out;
+}
+
+function alignFromChars(pairs, alignment, offset) {
+  const chars = alignment.characters, st = alignment.character_start_times_seconds, en = alignment.character_end_times_seconds;
+  const out = [];
+  let ci = 0;
+  for (const p of pairs) {
+    const target = p.spoken;
+    while (ci < chars.length && /\s/.test(chars[ci])) ci++;
+    const a = ci;
+    ci = Math.min(chars.length, ci + target.length);
+    const b = Math.max(a, ci - 1);
+    out.push({ text: p.written, start: +Math.max(0, (st[a] ?? 0) - offset).toFixed(3), end: +Math.max(0, (en[b] ?? 0) - offset).toFixed(3) });
+  }
+  return out;
+}
+
+/**
+ * Synthesize one line. Returns { file, dur, words:[{text,start,end}] } with times relative to the clip.
+ * The clip is resampled to 48 kHz mono, high-passed, gently compressed and trimmed of edge silence.
+ */
+export async function speakLine(text, opts, cacheDir) {
+  const provider = opts.provider;
+  const pairs = spokenWords(text, opts.pronounce || {});
+  const spoken = pairs.map((p) => p.spoken).join(' ');
+  const voice = opts.voice || (provider === 'kokoro' ? opts.toneVoice : null);
+  const key = hash('vo3', provider, voice, opts.speed, opts.model, opts.instructions, spoken);
+  const dir = mkdirp(path.join(cacheDir, 'voice'));
+  const final = path.join(dir, `${key}.wav`);
+  const meta = path.join(dir, `${key}.json`);
+  if (exists(final) && exists(meta)) return { file: final, ...JSON.parse(fs.readFileSync(meta, 'utf8')) };
+  const raw = path.join(dir, `${key}.raw.wav`);
+  let alignment = null;
+  if (provider === 'kokoro') await kokoroTTS(spoken, { voice, speed: opts.speed }, raw);
+  else if (provider === 'elevenlabs') alignment = await elevenTTS(spoken, { ...opts, voice }, raw);
+  else if (provider === 'openai') await openaiTTS(spoken, { ...opts, voice }, raw);
+  else if (provider === 'system') await systemTTS(spoken, opts, raw);
+  else throw new FlexitError(`Unknown voice provider "${provider}" (${PROVIDERS.join(', ')})`);
+  // measure leading silence before trimming so provider alignment can be shifted
+  const pre = readWav(raw);
+  const lead = (() => { const ch = pre.channels[0]; let pk = 0; for (const v of ch) pk = Math.max(pk, Math.abs(v)); const thr = pk * 0.02; for (let i = 0; i < ch.length; i++) if (Math.abs(ch[i]) > thr) return Math.max(0, i / pre.rate - 0.03); return 0; })();
+  await ffmpeg(['-y', '-i', raw, '-af', [
+    `atrim=start=${lead.toFixed(3)}`, 'asetpts=PTS-STARTPTS',
+    'areverse', 'silenceremove=start_periods=1:start_threshold=-48dB:start_silence=0.05', 'areverse',
+    'highpass=f=75', 'equalizer=f=3500:t=q:w=1.2:g=2', 'acompressor=threshold=-21dB:ratio=3:attack=6:release=90:makeup=2',
+  ].join(','), '-ar', '48000', '-ac', '1', '-c:a', 'pcm_s16le', final]);
+  const clip = readWav(final);
+  const wordsT = alignment ? alignFromChars(pairs, alignment, lead) : estimateWordTimes(pairs, clip.channels[0], clip.rate);
+  const info = { dur: +clip.duration.toFixed(3), words: wordsT, provider, voice };
+  fs.writeFileSync(meta, JSON.stringify(info));
+  try { fs.unlinkSync(raw); } catch { /* fine */ }
+  return { file: final, ...info };
+}
+
+/** Voice every scene that has a `vo` line. Returns { [sceneId]: clip }. */
+export async function voiceScenes(tl, cacheDir, pronounce = {}) {
+  const v = tl.audio.voice;
+  const provider = await pickProvider(v.provider);
+  const opts = { provider, voice: v.voice, speed: v.speed, model: v.model, instructions: v.instructions, toneVoice: v.toneVoice, pronounce };
+  const out = {};
+  const lines = tl.scenes.filter((s) => s.vo);
+  log.step(`Voiceover: ${lines.length} line${lines.length === 1 ? '' : 's'} with ${provider}${provider === 'kokoro' ? ` (${v.voice || v.toneVoice})` : v.voice ? ` (${v.voice})` : ''}`);
+  for (const s of lines) {
+    out[s.id] = await speakLine(s.vo, opts, cacheDir);
+    log.info(`${s.id}: ${out[s.id].dur.toFixed(2)}s  "${s.vo}"`);
+  }
+  return { clips: out, provider, voice: v.voice || (provider === 'kokoro' ? v.toneVoice : null) };
+}
