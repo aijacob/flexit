@@ -108,6 +108,10 @@ test('brief: platforms pick formats and defaults', async () => {
   assert.equal(b.subtitles.style, 'box');
   assert.equal(b.tone, 'chaotic');
   assert.deepEqual(b.kitPlatforms, ['instagram', 'youtube', 'linkedin']);
+  assert.equal(b.voice.voice, 'af_heart');
+  assert.equal(resolveBrief({ voice: 'male-deep' }).voice.voice, 'am_fenrir');
+  const { VOICE_GRADES, RECOMMENDED_VOICES } = await import('../src/audio/voice.js');
+  for (const [v] of RECOMMENDED_VOICES) assert.match(VOICE_GRADES[v], /^[ABC]/);
   const n = resolveBrief({ platforms: 'x', subtitles: 'off', voice: 'none' });
   assert.equal(n.subtitles.enabled, false);
   assert.equal(n.voice.enabled, false);

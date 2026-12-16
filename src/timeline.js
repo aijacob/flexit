@@ -26,13 +26,13 @@ export const TRANSITIONS = ['cut', 'fade', 'push', 'wipe', 'zoom', 'flash', 'ris
 
 /** Tone presets: defaults for look, motion, music and captions. Freeform tone text still flows to the agent. */
 export const TONES = {
-  default: { mood: 'uplifting', bpm: 118, display: 'Space Grotesk', body: 'Inter', transition: 'push', bg: 'aura', grain: 0.05, caption: 'pop', voice: 'am_michael', speed: 1.05 },
+  default: { mood: 'uplifting', bpm: 118, display: 'Space Grotesk', body: 'Inter', transition: 'push', bg: 'aura', grain: 0.05, caption: 'pop', voice: 'af_heart', speed: 1.08 },
   polished: { mood: 'corporate', bpm: 104, display: 'Instrument Serif', body: 'Inter', transition: 'fade', bg: 'solid', grain: 0.03, caption: 'clean', voice: 'af_heart', speed: 1.0 },
-  'yc-parody': { mood: 'corporate', bpm: 110, display: 'Inter', body: 'Inter', transition: 'cut', bg: 'solid', grain: 0.02, caption: 'clean', voice: 'am_adam', speed: 0.98 },
-  chaotic: { mood: 'energetic', bpm: 132, display: 'Archivo Black', body: 'Inter', transition: 'flash', bg: 'grid', grain: 0.09, caption: 'loud', voice: 'am_puck', speed: 1.15 },
-  deadpan: { mood: 'minimal', bpm: 92, display: 'Inter', body: 'Inter', transition: 'fade', bg: 'solid', grain: 0.02, caption: 'clean', voice: 'bm_george', speed: 0.95 },
-  cinematic: { mood: 'cinematic', bpm: 96, display: 'Bebas Neue', body: 'Inter', transition: 'zoom', bg: 'spot', grain: 0.07, caption: 'clean', voice: 'am_onyx', speed: 0.95 },
-  'app-store': { mood: 'corporate', bpm: 112, display: 'Inter', body: 'Inter', transition: 'push', bg: 'solid', grain: 0.0, caption: 'pop', voice: 'af_bella', speed: 1.05 },
+  'yc-parody': { mood: 'corporate', bpm: 110, display: 'Inter', body: 'Inter', transition: 'cut', bg: 'solid', grain: 0.02, caption: 'clean', voice: 'af_heart', speed: 0.98 },
+  chaotic: { mood: 'energetic', bpm: 132, display: 'Archivo Black', body: 'Inter', transition: 'flash', bg: 'grid', grain: 0.09, caption: 'loud', voice: 'af_heart', speed: 1.12 },
+  deadpan: { mood: 'minimal', bpm: 92, display: 'Inter', body: 'Inter', transition: 'fade', bg: 'solid', grain: 0.02, caption: 'clean', voice: 'af_heart', speed: 0.95 },
+  cinematic: { mood: 'cinematic', bpm: 96, display: 'Bebas Neue', body: 'Inter', transition: 'zoom', bg: 'spot', grain: 0.07, caption: 'clean', voice: 'af_heart', speed: 0.98 },
+  'app-store': { mood: 'corporate', bpm: 112, display: 'Inter', body: 'Inter', transition: 'push', bg: 'solid', grain: 0.0, caption: 'pop', voice: 'af_heart', speed: 1.08 },
   chill: { mood: 'chill', bpm: 88, display: 'Space Grotesk', body: 'Inter', transition: 'fade', bg: 'aura', grain: 0.05, caption: 'clean', voice: 'af_heart', speed: 1.0 },
 };
 
@@ -121,6 +121,7 @@ export function normalise(raw, { base, config = {}, configFile = null, brief = n
       speed: vcfg.speed || tone.speed,
       model: vcfg.model || null,
       instructions: vcfg.instructions || null,
+      quality: vcfg.quality || 'high',
       toneVoice: tone.voice,
     },
     music: {

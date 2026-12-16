@@ -37,11 +37,12 @@ export const PURPOSES = {
 };
 
 const VOICES = {
-  'male-us': { label: 'Male, American', voice: 'am_michael' },
-  'female-us': { label: 'Female, American', voice: 'af_heart' },
-  'male-uk': { label: 'Male, British', voice: 'bm_george' },
-  'female-uk': { label: 'Female, British', voice: 'bf_emma' },
-  'male-deep': { label: 'Male, deep (trailer)', voice: 'am_onyx' },
+  'female-us': { label: 'Female, warm American (Heart, best quality)', voice: 'af_heart' },
+  'female-bright': { label: 'Female, bright American (Bella)', voice: 'af_bella' },
+  'female-uk': { label: 'Female, British (Emma)', voice: 'bf_emma' },
+  'male-us': { label: 'Male, American (Michael)', voice: 'am_michael' },
+  'male-deep': { label: 'Male, deeper American (Fenrir)', voice: 'am_fenrir' },
+  'male-uk': { label: 'Male, British (George)', voice: 'bm_george' },
   none: { label: 'No voiceover, music only', voice: null },
 };
 
@@ -71,7 +72,7 @@ export function resolveBrief(ans = {}) {
   const formats = [...new Set(platforms.map((p) => PLATFORMS[p].format))].sort((a, b) => order.indexOf(a) - order.indexOf(b));
   const vertical = formats.includes('vertical');
   const subStyle = ans.subtitles === 'off' ? null : CAPTION_STYLES[ans.subtitles] ? ans.subtitles : vertical ? 'box' : 'pop';
-  const v = VOICES[ans.voice] || VOICES['male-us'];
+  const v = VOICES[ans.voice] || (/^[ab][fm]_/.test(ans.voice || '') ? { voice: ans.voice } : VOICES['female-us']);
   const style = STYLES[ans.style] ? ans.style : 'studio';
   const brief = {
     purpose,

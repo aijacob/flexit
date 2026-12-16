@@ -32,7 +32,9 @@ Use your question tool (AskUserQuestion in Claude Code: up to 4 questions per ca
 3. **Design style** (single), each with its one-line description: Studio (dark, polished, default) / Minimal / Editorial (serif, magazine) / Kinetic (huge type, color-block flips). Mention Brutal and Terminal exist.
 4. **Subtitles and post captions** (multi): Burned-in subtitles / Post captions for each platform (hooks, hashtags, keywords) / Voiceover / Music.
 
-Then, only if you cannot infer them from the project and the answers, ask a second round: audience, voice (male or female, US or UK), length (15, 30, 45, 60 s), call to action, subtitle look (Box, Karaoke, Single word, Pop, Clean).
+Then, only if you cannot infer them from the project and the answers, ask a second round: audience, voice, length (15, 30, 45, 60 s), call to action, subtitle look (Box, Karaoke, Single word, Pop, Clean).
+
+For voice, default to `af_heart` (warm female, Kokoro's best voice). If the user wants to choose, run `flexit voices --say "<their hook line>"`, send them the samples, and use the one they pick. Never pick a Kokoro voice graded below C.
 
 Save the answers:
 

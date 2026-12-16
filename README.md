@@ -63,7 +63,7 @@ It even checks that your keyword is **said or shown in the first 3 seconds of th
 
 ## Why it is different
 
-- **Voiceover that runs on your machine.** [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) is built in: free, offline, no key. ElevenLabs and OpenAI voices plug in with a key.
+- **Voiceover that runs on your machine.** [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) is built in: free, offline, no key, using the full-quality model and its top-graded voice (`af_heart`) by default. `flexit voices` samples the best voices so you can pick by ear. ElevenLabs and OpenAI voices plug in with a key.
 - **An original score for every video.** FlexIt composes the music on the same beat grid as your cuts, so every scene change lands on a beat, the drop lands on your reveal, and the music ducks under every spoken line. Nothing to license.
 - **Subtitles timed to the voice.** Word-level highlighting, merged so no caption flashes by, placed above each platform's interface.
 - **One timeline, three formats.** Layouts adapt per aspect ratio. No re-running and getting a different video.
@@ -137,6 +137,7 @@ Brand colors, fonts, logo, install command and pronunciations live in `flexit.co
 | `flexit render` | All formats, captions, README loop, credits, checks. `--draft`, `--formats`, `--no-voice`, `--no-music`, `--no-captions`, `--stems` |
 | `flexit check` | The quality gates without rendering video |
 | `flexit voice` | Generate the voiceover and print the resolved timing |
+| `flexit voices` | Sample the best voices (`--say "your line"`) and pick one by ear |
 | `flexit music` | Write the score alone to `music.wav` (`--mood`, `--bpm`, `--key`, `--seed`) |
 | `flexit term record -o x.cast -- <cmd>` | Run a command and record its real output; secrets and home paths are redacted |
 | `flexit shoot <url\|file>` | Screenshots; `--full`, `--mobile`, `--steps steps.json` for a click-through |
@@ -150,7 +151,7 @@ Brand colors, fonts, logo, install command and pronunciations live in `flexit.co
 
 | Voice provider | Needs |
 |---|---|
-| `kokoro` (default) | Nothing. Local, free, Apache-2.0. 28 voices. |
+| `kokoro` (default) | Nothing. Local, free, Apache-2.0. Full-quality model, `af_heart` voice (Kokoro's only A-grade voice) by default. |
 | `elevenlabs` | `ELEVENLABS_API_KEY`. Exact word timings for subtitles. |
 | `openai` | `OPENAI_API_KEY`. Steer delivery with `instructions`. |
 | `system` | Nothing. Windows SAPI, macOS `say`, or espeak-ng. |

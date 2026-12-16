@@ -4,18 +4,31 @@
 
 | `provider` | Needs | Notes |
 |---|---|---|
-| `kokoro` | nothing (default) | Runs locally, free, Apache-2.0 model. First run downloads ~90 MB. |
+| `kokoro` | nothing (default) | Runs locally, free, Apache-2.0. Full-quality model by default (first run downloads ~310 MB; `"quality": "fast"` uses the ~90 MB 8-bit model, which sounds slightly metallic). |
 | `elevenlabs` | `ELEVENLABS_API_KEY` | Most natural. Exact word timings for subtitles. `voice` = voice id. `model` defaults to `eleven_multilingual_v2`. |
 | `openai` | `OPENAI_API_KEY` | `voice` e.g. `ash`, `coral`, `alloy`; `instructions` steer delivery ("warm, confident, unhurried"). Must be disclosed as AI-generated. |
 | `system` | nothing | OS voice (Windows SAPI, macOS `say`, espeak-ng). Last resort. |
 
 `auto` picks kokoro, then ElevenLabs, then OpenAI, then system.
 
-Kokoro voices: American female `af_heart` (warmest), `af_bella`, `af_nicole`, `af_sarah`, `af_sky`, `af_nova`; American male `am_michael` (default), `am_adam`, `am_onyx` (deep, trailers), `am_puck` (energetic), `am_eric`, `am_liam`, `am_fenrir`; British `bf_emma`, `bf_isabella`, `bm_george`, `bm_lewis`, `bm_daniel`.
+Kokoro voices worth using, with Kokoro's own grades ([VOICES.md](https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md)):
 
-`speed` 0.9 to 1.15 sounds natural. Add hard words to `pronounce` in `flexit.config.json`; subtitles keep the written form.
+| Voice | Grade | Sound |
+|---|---|---|
+| `af_heart` | A | Female, warm American. The default, and the best Kokoro voice |
+| `af_bella` | A- | Female, bright American |
+| `af_nicole` | B- | Female, soft American |
+| `bf_emma` | B- | Female, British |
+| `am_michael`, `am_fenrir`, `am_puck` | C+ | Male, American (neutral, deeper, energetic) |
+| `bm_george` | C | Male, British |
 
-Every clip is trimmed, high-passed, lightly compressed and placed 0.25 s into its scene. Music ducks about 11 dB under the voice, with look-ahead so the dip lands before the first word.
+Avoid D and F voices (`am_adam`, `am_onyx`, `am_echo`, ...); FlexIt warns when one is used. For a male lead that has to sound premium, use ElevenLabs.
+
+Pick by ear: `flexit voices` writes a sample of each recommended voice to `flexit/voices/` (`--say "your line"` to hear your own script, `--voices af_heart,am_fenrir` to compare a few). Send the files to the user and let them choose.
+
+`speed` 0.95 to 1.12 sounds natural; 1.08 suits launch videos. Add hard words to `pronounce` in `flexit.config.json`; subtitles keep the written form.
+
+Every clip is resampled with SoX, trimmed, low-cut at 70 Hz, de-essed, gently levelled (2:1) and placed 0.25 s into its scene. Music ducks about 11 dB under the voice, with look-ahead so the dip lands before the first word.
 
 ## Music
 

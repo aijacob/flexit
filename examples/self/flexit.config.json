@@ -19,8 +19,8 @@
   },
   "voice": {
     "provider": "kokoro",
-    "voice": "am_michael",
-    "speed": 1.12
+    "voice": "af_heart",
+    "speed": 1.08
   },
   "pronounce": {
     "FlexIt": "Flex it",

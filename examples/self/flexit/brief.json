@@ -42,7 +42,7 @@
   ],
   "voice": {
     "enabled": true,
-    "voice": "am_michael"
+    "voice": "af_heart"
   },
   "music": {},
   "notes": null,
@@ -63,7 +63,7 @@
     "style": "studio",
     "subtitles": "pop",
     "postCaptions": "yes",
-    "voice": "male-us",
+    "voice": "female-us",
     "audience": "developers",
     "length": "30",
     "cta": "install",

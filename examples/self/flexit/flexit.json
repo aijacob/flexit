@@ -2,13 +2,13 @@
   "generator": "flexit",
   "version": 1,
   "title": "FlexIt",
-  "duration": 30.5084,
+  "duration": 29.4914,
   "fps": 30,
   "bpm": 118,
   "key": "F major",
   "voice": {
     "provider": "kokoro",
-    "voice": "am_michael"
+    "voice": "af_heart"
   },
   "music": {
     "generated": true,
@@ -40,27 +40,27 @@
       "id": "feats",
       "type": "features",
       "start": 13.2203,
-      "dur": 6.1017,
+      "dur": 5.5932,
       "vo": "Voiceover, subtitles, every format. One timeline."
     },
     {
       "id": "editor",
       "type": "stat",
-      "start": 19.322,
+      "start": 18.8135,
       "dur": 4.0678,
       "vo": "Time in a video editor? Zero."
     },
     {
       "id": "ci",
       "type": "code",
-      "start": 23.3898,
-      "dur": 4.0678,
+      "start": 22.8813,
+      "dur": 3.5593,
       "vo": "Run it in CI, and every release gets a video."
     },
     {
       "id": "outro",
       "type": "outro",
-      "start": 27.4576,
+      "start": 26.4406,
       "dur": 3.0508,
       "vo": "FlexIt. Now flex it."
     }

@@ -17,6 +17,7 @@ ${c.bold('Usage')}
   flexit preview [timeline.json]        Stills of every scene and cut (fast, for review)
   flexit check [timeline.json]          Run the quality gates without rendering video
   flexit voice [timeline.json]          Generate the voiceover only and print its timing
+  flexit voices [--say "line"]          Sample the best voices so you can pick one by ear
   flexit music [timeline.json]          Write the score alone to music.wav
   flexit term record -o demo.cast -- <command>   Run a command and record its output
   flexit shoot <url|file> [-o dir]      Screenshot a site (or a click-through with --steps)
@@ -174,6 +175,24 @@ export async function main(argv) {
       const P = await plan(findTimeline(a._[1]), common);
       for (const s of P.tl.scenes) console.log(`${s.id.padEnd(12)} ${s.start.toFixed(2).padStart(6)}s +${s.dur.toFixed(2)}s  ${s.vo ? c.dim(s.vo) : ''}`);
       console.log(c.dim(`total ${P.tl.duration.toFixed(2)}s, ${P.cues.length} subtitle cues`));
+      return 0;
+    }
+    case 'voices': {
+      const { speakLine, RECOMMENDED_VOICES, VOICE_GRADES, pickProvider } = await import('./audio/voice.js');
+      const { ffmpeg, mkdirp, cacheRoot } = await import('./util.js');
+      const { loadConfig } = await import('./timeline.js');
+      const cfg = loadConfig(process.cwd()).data;
+      const line = typeof a.say === 'string' ? a.say : `${cfg.name || 'This'}${cfg.tagline ? `. ${cfg.tagline}` : ' is out today. One command, and you are done.'}`;
+      const provider = await pickProvider(a.provider || 'kokoro');
+      const out = mkdirp(path.resolve(a.out || 'flexit/voices'));
+      const list = typeof a.voices === 'string' ? a.voices.split(',').map((v) => [v, '']) : RECOMMENDED_VOICES;
+      for (const [v, label] of list) {
+        const clip = await speakLine(line, { provider, voice: v, speed: a.speed ? +a.speed : 1.08, quality: a.fast ? 'fast' : 'high', pronounce: cfg.pronounce || {} }, cacheRoot());
+        const f = path.join(out, `${v}.mp3`);
+        await ffmpeg(['-y', '-i', clip.file, '-c:a', 'libmp3lame', '-q:a', '3', f]);
+        console.log(`${c.bold(v.padEnd(12))} ${(VOICE_GRADES[v] || '').padEnd(3)} ${label.padEnd(34)} ${c.dim(path.relative(process.cwd(), f))}`);
+      }
+      log.ok(`Listen, then set "voice" in flexit.config.json (or answer the brief). Grades are Kokoro's own.`);
       return 0;
     }
     case 'music': {

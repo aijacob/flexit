@@ -36,7 +36,7 @@ export class FlexitError extends Error {
 
 export function hash(...parts) {
   const h = createHash('sha256');
-  for (const p of parts) h.update(typeof p === 'string' ? p : JSON.stringify(p));
+  for (const p of parts) h.update(typeof p === 'string' ? p : JSON.stringify(p) ?? 'undefined');
   return h.digest('hex').slice(0, 16);
 }
 
