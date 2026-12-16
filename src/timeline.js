@@ -1,6 +1,7 @@
 import path from 'node:path';
 import fs from 'node:fs';
 import { readJSON, FlexitError, words, exists } from './util.js';
+import { isInside, projectRoot, LIMITS } from './safety.js';
 
 export const FORMATS = {
   landscape: { w: 1920, h: 1080, label: '16:9', platforms: 'X, LinkedIn, YouTube, Product Hunt' },
@@ -71,6 +72,16 @@ export function normalise(raw, { base, config = {}, configFile = null, brief = n
   // The brief (answers about this video) fills anything the timeline leaves unset.
   const B = brief || {};
   tl.brief = brief;
+  // Every file a timeline names must exist and stay inside the project (no ../, absolute paths or symlinks out).
+  const root = projectRoot(base, configFile);
+  tl.root = root;
+  const checkFile = (label, ref) => {
+    if (typeof ref !== 'string' || !ref || ref.startsWith('<')) return;
+    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(ref)) { errors.push(`${label}: "${ref}" must be a local file, not a URL`); return; }
+    const p = path.resolve(base, ref);
+    if (!exists(p)) { errors.push(`${label}: file not found ${ref}`); return; }
+    if (!isInside(root, p)) errors.push(`${label}: ${ref} is outside the project folder (${root}); copy it into the project first`);
+  };
   if (!tl.tone && B.tone) tl.tone = B.tone;
   if (!tl.formats && B.formats) tl.formats = B.formats;
   tl.look = { ...(B.style ? { style: B.style } : {}), ...(tl.look || {}) };
@@ -159,21 +170,27 @@ export function normalise(raw, { base, config = {}, configFile = null, brief = n
     if (i > 0 && !s.transition) s.transition = tl.look.transition;
     if (i === 0) s.transition = 'cut';
     if (s.beats == null && s.duration == null) s.beats = 4;
-    for (const key of ['image', 'src', 'cast', 'logo', 'html', 'css']) {
-      if (typeof s[key] === 'string' && /\.(png|jpe?g|webp|gif|svg|mp4|webm|mov|json|cast|html|css)$/i.test(s[key])) {
-        const p = path.resolve(base, s[key]);
-        if (!exists(p)) errors.push(`scene ${s.id}: file not found ${s[key]}`);
-      }
-    }
-    if (s.type === 'flow') {
-      if (!Array.isArray(s.steps) || !s.steps.length) errors.push(`scene ${s.id}: flow needs "steps"`);
-      else s.steps.forEach((st, j) => { if (st.image && !exists(path.resolve(base, st.image))) errors.push(`scene ${s.id} step ${j + 1}: file not found ${st.image}`); });
-    }
+    for (const [label, ref] of fileRefs(s)) checkFile(`scene ${s.id}${label}`, ref);
+    if (s.type === 'flow' && (!Array.isArray(s.steps) || !s.steps.length)) errors.push(`scene ${s.id}: flow needs "steps"`);
+    if (s.beats != null && (!(s.beats > 0) || s.beats > LIMITS.beatsPerScene)) errors.push(`scene ${s.id}: beats must be between 1 and ${LIMITS.beatsPerScene}`);
+    if (s.duration != null && (!(s.duration > 0) || s.duration > LIMITS.durationSec)) errors.push(`scene ${s.id}: duration must be between 0 and ${LIMITS.durationSec} seconds`);
+    if (s.vo && words(s.vo).length > LIMITS.voWords) errors.push(`scene ${s.id}: voiceover line is over ${LIMITS.voWords} words`);
+    if (JSON.stringify(s).length > 200000) errors.push(`scene ${s.id}: scene data is too large`);
+    if (Array.isArray(s.steps) && s.steps.length > LIMITS.steps) errors.push(`scene ${s.id}: at most ${LIMITS.steps} steps`);
+    if (Array.isArray(s.items) && s.items.length > LIMITS.items) errors.push(`scene ${s.id}: at most ${LIMITS.items} items`);
+    if (typeof s.code === 'string' && s.code.split('\n').length > LIMITS.codeLines) errors.push(`scene ${s.id}: code is over ${LIMITS.codeLines} lines`);
     if (s.type === 'stat' && s.value == null) errors.push(`scene ${s.id}: stat needs "value"`);
     if (s.type === 'features' && !Array.isArray(s.items)) errors.push(`scene ${s.id}: features needs "items"`);
     if (s.vo && words(s.vo).length > 40) warnings.push(`scene ${s.id}: voiceover line is ${words(s.vo).length} words; keep lines short (under 25 words)`);
   });
-  if (tl.brand.logo && !/^</.test(tl.brand.logo) && !exists(path.resolve(base, tl.brand.logo))) errors.push(`brand logo not found: ${tl.brand.logo}`);
+  if (tl.brand.logo && !/^</.test(tl.brand.logo)) checkFile('brand logo', tl.brand.logo);
+  if (tl.audio.music.file) checkFile('music', tl.audio.music.file);
+  for (const role of ['display', 'body', 'mono']) {
+    const f = tl.brand.fonts[role];
+    const srcs = f && typeof f === 'object' && f.src ? (Array.isArray(f.src) ? f.src.map((x) => x.src) : [f.src]) : [];
+    for (const s of srcs) checkFile(`${role} font`, s);
+  }
+  if ((tl.scenes || []).length > LIMITS.scenes) errors.push(`at most ${LIMITS.scenes} scenes`);
   return { tl, errors, warnings };
 }
 
@@ -202,6 +219,7 @@ export function resolveTiming(tl, voDur = {}) {
     t += s.dur;
   }
   tl.duration = +t.toFixed(4);
+  if (tl.duration > LIMITS.durationSec) throw new FlexitError(`The video would be ${Math.round(tl.duration)} s long; the limit is ${LIMITS.durationSec} s.`);
   tl.frames = Math.round(tl.duration * tl.fps);
   tl.beat = beat;
   return notes;
@@ -237,4 +255,21 @@ export function readMaybe(base, p) {
   if (!p) return null;
   const f = path.resolve(base, p);
   return exists(f) ? fs.readFileSync(f, 'utf8') : null;
+}
+
+/** Every local file a scene refers to, as [label, path] pairs (per-format objects included). */
+export function fileRefs(s) {
+  const out = [];
+  const add = (label, v) => {
+    if (!v) return;
+    if (typeof v === 'string') { if (/\.[a-z0-9]{2,5}$/i.test(v) || v.includes('/')) out.push([label, v]); return; }
+    if (typeof v === 'object' && !Array.isArray(v)) { if (v.id) add(label, v.id); for (const k of ['landscape', 'vertical', 'square', 'portrait']) add(`${label} (${k})`, v[k]); }
+  };
+  add('', s.image); add('', s.src); add('', s.logo); add('', s.cast);
+  if (typeof s.html === 'string' && /\.html?$/i.test(s.html)) add('', s.html);
+  if (typeof s.css === 'string' && /\.css$/i.test(s.css)) add('', s.css);
+  if (s.bg && typeof s.bg === 'object') { add(' background', s.bg.footage); add(' background', s.bg.image); }
+  (s.steps || []).forEach((st, j) => add(` step ${j + 1}`, st && st.image));
+  (s.commands || []).forEach((c, j) => add(` command ${j + 1}`, c && c.cast));
+  return out;
 }

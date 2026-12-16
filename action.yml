@@ -39,7 +39,8 @@ outputs:
 runs:
   using: composite
   steps:
-    - uses: actions/setup-node@v4
+    # Third-party actions are pinned to full commit SHAs (v4) so a moved tag cannot change what runs.
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
       with:
         node-version: 22
 
@@ -54,37 +55,56 @@ runs:
 
     - name: Install FlexIt
       shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
       run: |
-        npm install --prefix "${{ github.action_path }}" --omit=dev --no-audit --no-fund
-        npx --prefix "${{ github.action_path }}" playwright install --with-deps chromium
+        cd "$ACTION_PATH"
+        npm ci --omit=dev --no-audit --no-fund
+        node node_modules/playwright/cli.js install --with-deps chromium
 
     - name: Cache voice model and clips
-      uses: actions/cache@v4
+      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
       with:
         path: ~/.cache/flexit
         key: flexit-${{ runner.os }}-${{ hashFiles(inputs.timeline) }}
         restore-keys: flexit-${{ runner.os }}-
 
+    # Inputs reach the shell only through environment variables, never by
+    # pasting ${{ }} into the script, so a crafted value cannot run commands.
     - name: Render
       id: render
       shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        IN_TIMELINE: ${{ inputs.timeline }}
+        IN_FORMATS: ${{ inputs.formats }}
+        IN_DRAFT: ${{ inputs.draft }}
+        IN_VOICE: ${{ inputs.voice }}
+        IN_FAIL: ${{ inputs.fail-on-check-errors }}
       run: |
-        ARGS=(render "${{ inputs.timeline }}")
-        [ -n "${{ inputs.formats }}" ] && ARGS+=(--formats "${{ inputs.formats }}")
-        [ "${{ inputs.draft }}" = "true" ] && ARGS+=(--draft)
-        [ "${{ inputs.voice }}" = "false" ] && ARGS+=(--no-voice)
+        case "$IN_TIMELINE" in
+          /*|*..*) echo "::error::timeline must be a relative path inside the repository"; exit 1;;
+        esac
+        if [ -n "$IN_FORMATS" ] && ! [[ "$IN_FORMATS" =~ ^[a-z0-9:,\ ]+$ ]]; then
+          echo "::error::formats may only contain format names and commas"; exit 1
+        fi
+        ARGS=(render "$IN_TIMELINE")
+        [ -n "$IN_FORMATS" ] && ARGS+=(--formats "$IN_FORMATS")
+        [ "$IN_DRAFT" = "true" ] && ARGS+=(--draft)
+        [ "$IN_VOICE" = "false" ] && ARGS+=(--no-voice)
         set +e
-        node "${{ github.action_path }}/bin/flexit.js" "${ARGS[@]}"
+        node "$ACTION_PATH/bin/flexit.js" "${ARGS[@]}"
         CODE=$?
         set -e
-        echo "dir=$(dirname "${{ inputs.timeline }}")" >> "$GITHUB_OUTPUT"
-        if [ -f "$(dirname "${{ inputs.timeline }}")/check-report.md" ]; then cat "$(dirname "${{ inputs.timeline }}")/check-report.md" >> "$GITHUB_STEP_SUMMARY"; fi
-        if [ $CODE -eq 2 ] && [ "${{ inputs.fail-on-check-errors }}" != "true" ]; then CODE=0; fi
+        DIR="$(dirname "$IN_TIMELINE")"
+        printf 'dir=%s\n' "$DIR" >> "$GITHUB_OUTPUT"
+        if [ -f "$DIR/check-report.md" ]; then cat "$DIR/check-report.md" >> "$GITHUB_STEP_SUMMARY"; fi
+        if [ $CODE -eq 2 ] && [ "$IN_FAIL" != "true" ]; then CODE=0; fi
         exit $CODE
 
     - name: Upload artifact
       if: always()
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
       with:
         name: ${{ inputs.artifact-name }}
         path: |
@@ -97,14 +117,19 @@ runs:
           ${{ steps.render.outputs.dir }}/credits.txt
         if-no-files-found: warn
 
+    # Needs `permissions: contents: write` in the calling workflow.
     - name: Attach to release
       if: inputs.attach-to-release == 'true'
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
+        IN_TAG: ${{ inputs.release-tag }}
+        EVENT_TAG: ${{ github.event.release.tag_name }}
+        OUT_DIR: ${{ steps.render.outputs.dir }}
       run: |
-        TAG="${{ inputs.release-tag }}"
-        [ -z "$TAG" ] && TAG="${{ github.event.release.tag_name }}"
+        TAG="${IN_TAG:-$EVENT_TAG}"
         if [ -z "$TAG" ]; then echo "No release tag; skipping upload."; exit 0; fi
-        D="${{ steps.render.outputs.dir }}"
-        gh release upload "$TAG" "$D"/flexit-*.mp4 "$D"/readme.gif "$D"/captions.srt --clobber
+        shopt -s nullglob
+        FILES=("$OUT_DIR"/flexit-*.mp4 "$OUT_DIR"/readme.gif "$OUT_DIR"/captions.srt)
+        if [ ${#FILES[@]} -eq 0 ]; then echo "Nothing to attach."; exit 0; fi
+        gh release upload --clobber -- "$TAG" "${FILES[@]}"

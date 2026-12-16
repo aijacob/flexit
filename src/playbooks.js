@@ -136,7 +136,7 @@ export const PLAYBOOKS = {
 
 export const ALIASES = { reels: 'instagram', ig: 'instagram', shorts: 'youtubeShorts', 'youtube-shorts': 'youtubeShorts', twitter: 'x', hn: 'showhn', ph: 'producthunt' };
 
-const URL_RE = /https?:\/\/\S+|\b[\w-]+\.(?:com|dev|io|app|ai|ae|org|net|co)(?:\/\S*)?/gi;
+const URL_RE = /https?:\/\/\S{1,2000}|\b[\w-]{1,63}\.(?:com|dev|io|app|ai|ae|org|net|co)(?:\/\S{0,2000})?/gi;
 const TAG_RE = /(^|\s)#[\p{L}\p{N}_]+/gu;
 
 /** Normalise a kit entry (string or object) to { text, title, description, hashtags[], reply, firstComment, topic }. */

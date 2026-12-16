@@ -36,6 +36,7 @@ async function googleFont(family, cacheDir) {
   let out = keep;
   const urls = [...keep.matchAll(/url\((https:[^)]+)\)/g)].map((m) => m[1]);
   for (const u of new Set(urls)) {
+    if (!/^https:\/\/fonts\.gstatic\.com\//.test(u)) throw new Error(`unexpected font host in Google Fonts CSS: ${u}`);
     const f = path.join(dir, hash(u) + '.woff2');
     if (!exists(f)) {
       const r = await fetch(u);

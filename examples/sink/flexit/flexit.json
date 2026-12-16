@@ -1,0 +1,66 @@
+{
+  "generator": "flexit",
+  "version": 1,
+  "title": "Pantry",
+  "duration": 20.1922,
+  "fps": 30,
+  "bpm": 104,
+  "key": "D major",
+  "voice": null,
+  "music": {
+    "generated": true,
+    "mood": "corporate"
+  },
+  "scenes": [
+    {
+      "id": "open",
+      "type": "footage",
+      "start": 0,
+      "dur": 4.6154,
+      "vo": null
+    },
+    {
+      "id": "site",
+      "type": "screen",
+      "start": 4.6154,
+      "dur": 3.4615,
+      "vo": null
+    },
+    {
+      "id": "use",
+      "type": "flow",
+      "start": 8.0769,
+      "dur": 5.7692,
+      "vo": null
+    },
+    {
+      "id": "custom",
+      "type": "html",
+      "start": 13.8461,
+      "dur": 2.8846,
+      "vo": null
+    },
+    {
+      "id": "end",
+      "type": "outro",
+      "start": 16.7307,
+      "dur": 3.4615,
+      "vo": null
+    }
+  ],
+  "outputs": {
+    "vertical": {
+      "video": "flexit-vertical.mp4",
+      "poster": "poster-vertical.jpg"
+    },
+    "landscape": {
+      "video": "flexit-landscape.mp4",
+      "poster": "poster-landscape.jpg"
+    }
+  },
+  "captions": null,
+  "readme": {
+    "gif": "readme.gif",
+    "mp4": "readme.mp4"
+  }
+}

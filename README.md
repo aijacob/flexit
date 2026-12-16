@@ -184,11 +184,15 @@ The check report is posted to the job summary, the files are uploaded as an arti
 
 ## Safety
 
-- Only files you point it at are read. The render page can load local files and nothing else: every network request from a composition is blocked.
-- `term record` redacts API keys, tokens, emails and home paths before saving.
-- Checks fail the render if a key or token shows up anywhere in the frames, and warn on emails, phone numbers and internal hostnames.
-- Stock downloads are checked to be video or image content before they are saved.
+- A timeline can only point at files inside its project folder. Absolute paths, `..`, URLs and symlinks that lead outside are rejected.
+- The render page runs under a strict Content Security Policy. It can load the files the timeline declared and nothing else: no other local files, no network, and no scripts except FlexIt's own. Custom `html` scenes and inline SVG logos are sanitized as well.
+- `term record` redacts API keys, tokens, passwords, emails and home paths before saving.
+- Checks fail the render if a key, token or password shows up in the frames or in any image you add (images are read with OCR when `tesseract` is installed). They also warn on emails, phone numbers and internal hostnames.
+- Stock downloads only come from Pexels, Pixabay and their CDNs over https. They are size-capped and checked to be video or image content.
+- `shoot --steps` can only navigate to web pages, or to files inside the site folder you pointed it at.
 - Content fetched from websites is treated as data. The skill never runs anything it downloaded.
+
+See [SECURITY.md](SECURITY.md) for the threat model and how to report a vulnerability.
 
 ## Credits
 

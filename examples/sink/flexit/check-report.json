@@ -1,0 +1,14 @@
+{
+  "errors": 0,
+  "warnings": 0,
+  "loudness": {
+    "I": -13.7,
+    "TP": -1.1
+  },
+  "duration": 20.1922,
+  "formats": [
+    "vertical",
+    "landscape"
+  ],
+  "issues": []
+}

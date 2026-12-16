@@ -81,22 +81,29 @@ async function openaiTTS(text, { voice, speed, model, instructions }, out) {
 }
 
 async function systemTTS(text, { speed }, out) {
-  const tmp = path.join(os.tmpdir(), `flexit-${hash(text)}.txt`);
-  fs.writeFileSync(tmp, text);
+  // private temp folder: a predictable name in a shared temp dir could be pre-created as a symlink
+  const tdir = fs.mkdtempSync(path.join(os.tmpdir(), 'flexit-'));
+  const tmp = path.join(tdir, 'line.txt');
+  fs.writeFileSync(tmp, text, { mode: 0o600 });
+  try { await systemSpeak(tmp, speed, out); } finally { fs.rmSync(tdir, { recursive: true, force: true }); }
+}
+
+async function systemSpeak(tmp, speed, out) {
   if (process.platform === 'win32') {
-    const rate = Math.round(((speed || 1) - 1) * 10);
-    const ps = `Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.Rate = ${rate}; $s.SetOutputToWaveFile('${out.replace(/'/g, "''")}'); $s.Speak([IO.File]::ReadAllText('${tmp.replace(/'/g, "''")}')); $s.Dispose()`;
-    const r = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', ps], { encoding: 'utf8' });
+    const rate = Math.max(-10, Math.min(10, Math.round(((Number(speed) || 1) - 1) * 10)));
+    // Paths travel as environment variables: PowerShell treats curly quotes as quotes too, so escaping is not enough.
+    const ps = `Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.Rate = ${rate}; $s.SetOutputToWaveFile($env:FLEXIT_OUT); $s.Speak([IO.File]::ReadAllText($env:FLEXIT_IN)); $s.Dispose()`;
+    const r = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', ps], { encoding: 'utf8', env: { ...process.env, FLEXIT_OUT: out, FLEXIT_IN: tmp } });
     if (r.status !== 0) throw new FlexitError(`Windows speech failed: ${r.stderr}`);
   } else if (process.platform === 'darwin') {
     const aiff = out.replace(/\.wav$/, '.aiff');
-    const r = spawnSync('say', ['-r', String(Math.round(180 * (speed || 1))), '-o', aiff, '-f', tmp]);
+    const r = spawnSync('say', ['-r', String(Math.round(180 * (Number(speed) || 1))), '-o', aiff, '-f', tmp]);
     if (r.status !== 0) throw new FlexitError('macOS `say` failed');
     await ffmpeg(['-y', '-i', aiff, out]);
   } else {
     const bin = ['espeak-ng', 'espeak'].find((b) => spawnSync('which', [b]).status === 0);
     if (!bin) throw new FlexitError('No voice engine found.', 'Install kokoro-js (npm i -g kokoro-js is not enough: reinstall flexit-cli), or set ELEVENLABS_API_KEY / OPENAI_API_KEY, or install espeak-ng.');
-    const r = spawnSync(bin, ['-s', String(Math.round(165 * (speed || 1))), '-w', out, '-f', tmp]);
+    const r = spawnSync(bin, ['-s', String(Math.round(165 * (Number(speed) || 1))), '-w', out, '-f', tmp]);
     if (r.status !== 0) throw new FlexitError(`${bin} failed`);
   }
 }

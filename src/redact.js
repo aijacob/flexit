@@ -10,15 +10,18 @@ export const SECRET_PATTERNS = [
   ['JWT', /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g],
   ['private key', /-----BEGIN [A-Z ]*PRIVATE KEY-----/g],
   ['npm token', /\bnpm_[A-Za-z0-9]{36}\b/g],
-  ['password in URL', /\b[a-z][a-z0-9+.-]*:\/\/[^\s:@/]+:[^\s@/]+@[^\s]+/gi],
+  ['password in URL', /\b[a-z][a-z0-9+.-]{0,20}:\/\/[^\s:@/]{1,256}:[^\s@/]{1,256}@[^\s]{1,256}/gi],
   ['bearer token', /\bBearer\s+[A-Za-z0-9._~+/-]{20,}=*/g],
+  ['AWS secret key', /\baws_?secret_?access_?key\b["']?\s*[:=]\s*["']?[A-Za-z0-9/+=]{40}\b/gi],
+  ['credential', /\b(?:api[_-]?key|apikey|secret[_-]?key|client[_-]?secret|access[_-]?token|auth[_-]?token|passw(?:or)?d|pwd)\b["']?\s*[:=]\s*["']?(?!your|<|\$\{|\*{3}|x{6}|example|changeme|placeholder)[A-Za-z0-9_\-/+=.!@#%^&*]{8,}/gi],
+  ['credential', /\b(?:token|secret)\b["']?\s*[:=]\s*["'](?!your|<|\$\{|example|changeme|placeholder)[A-Za-z0-9_\-/+=.]{12,128}["']/gi],
 ];
 
 export const PII_PATTERNS = [
-  ['email address', /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi],
+  ['email address', /\b[A-Z0-9._%+-]{1,64}@[A-Z0-9-]{1,63}(?:\.[A-Z0-9-]{1,63}){0,8}\.[A-Z]{2,24}\b/gi],
   ['phone number', /(?<![\w.])\+?\d{1,3}[\s.-]?\(?\d{2,4}\)?[\s.-]\d{3,4}[\s.-]?\d{3,4}(?![\w.])/g],
   ['private IP', /\b(?:10\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}\b/g],
-  ['internal host', /\b[\w-]+\.(?:internal|local|corp|lan|intranet)\b/gi],
+  ['internal host', /\b[\w-]{1,63}\.(?:internal|local|corp|lan|intranet)\b/gi],
   ['home path', /(?:\/Users\/|\/home\/|C:\\Users\\)[A-Za-z0-9._-]+/g],
 ];
 
