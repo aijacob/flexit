@@ -8,6 +8,7 @@ import { openPage } from './browser.js';
 import { decodePng } from './png.js';
 import { scan } from './redact.js';
 import { ffmpeg, requireFfmpeg, words, writeJSON } from './util.js';
+import { spokenRepeats } from './audio/voice.js';
 
 const READ_SEC_PER_WORD = 0.3;
 const LIMITS = {
@@ -173,6 +174,9 @@ export async function runChecks(P, { browser, outputs = {}, gif = null } = {}) {
   if (gif && fs.statSync(gif.file).size > LIMITS.gif) add('error', 'gif-size', `readme.gif is ${(fs.statSync(gif.file).size / 1048576).toFixed(1)} MB; GitHub will not render images over 10 MB`);
 
   // ---------- voice ----------
+  // ---------- spoken repeats (brand names that sound like a phrase in the same line) ----------
+  const pron = { ...(cfg.pronounce || {}), ...(tl.pronounce || {}) };
+  for (const s of tl.scenes) if (s.vo && tl.audio.voice.enabled) for (const r of spokenRepeats(s.vo, pron)) add('warn', 'vo-repeat', `voiceover in scene "${s.id}" says "${r}" twice once pronounced: "${s.vo}"`, { scene: s.id, fix: 'reword the line so the name and the phrase do not echo' });
   if (voice?.provider === 'system') add('warn', 'voice', 'voiceover used the operating system voice; install kokoro-js or set ELEVENLABS_API_KEY for a natural voice');
 
   const errors = issues.filter((i) => i.level === 'error').length;

@@ -107,6 +107,7 @@ For vertical-first briefs, put the searchable keyword on screen and in the voice
 - One line per scene, under 18 words, written for the ear. Short sentences.
 - It complements the screen; it does not read the screen. The screen says "3 formats", the voice says why that matters.
 - Say product names the way people should hear them; add tricky words to `pronounce` (`"npx": "N P X"`, `"FlexIt": "Flex it"`).
+- Read each line out loud with the pronunciations applied. A name that sounds like a common phrase must not echo it in the same line ("FlexIt. Now flex it." is heard as "flex it, now flex it"). FlexIt warns about these.
 - No "excited to share", no "introducing", no questions you don't answer in the same breath.
 
 ## 3. Review stills, then render

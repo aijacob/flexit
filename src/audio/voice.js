@@ -230,6 +230,18 @@ export async function speakLine(text, opts, cacheDir) {
   return { file: final, ...info };
 }
 
+/** Phrases a line repeats once pronunciations are applied, e.g. "FlexIt. Now flex it." heard as "flex it ... flex it". */
+export function spokenRepeats(text, pronounce = {}) {
+  const ws = spokenWords(text, pronounce).flatMap((p) => splitWords(p.spoken)).map((w) => w.toLowerCase().replace(/[^a-z0-9']/g, '')).filter(Boolean);
+  const seen = new Map(), out = new Set();
+  for (let i = 0; i + 1 < ws.length; i++) {
+    const bg = ws[i] + ' ' + ws[i + 1];
+    if (seen.has(bg) && i - seen.get(bg) >= 2) out.add(bg);
+    else if (!seen.has(bg)) seen.set(bg, i);
+  }
+  return [...out];
+}
+
 /** Voice every scene that has a `vo` line. Returns { [sceneId]: clip }. */
 export async function voiceScenes(tl, cacheDir, pronounce = {}) {
   const v = tl.audio.voice;
@@ -241,6 +253,8 @@ export async function voiceScenes(tl, cacheDir, pronounce = {}) {
   const lines = tl.scenes.filter((s) => s.vo);
   log.step(`Voiceover: ${lines.length} line${lines.length === 1 ? '' : 's'} with ${provider}${provider === 'kokoro' ? ` (${v.voice || v.toneVoice})` : v.voice ? ` (${v.voice})` : ''}`);
   for (const s of lines) {
+    const rep = spokenRepeats(s.vo, pronounce);
+    if (rep.length) log.warn(`scene ${s.id}: the voiceover says "${rep[0]}" twice once pronounced ("${s.vo}"). Reword it.`);
     out[s.id] = await speakLine(s.vo, opts, cacheDir);
     log.info(`${s.id}: ${out[s.id].dur.toFixed(2)}s  "${s.vo}"`);
   }

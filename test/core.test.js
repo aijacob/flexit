@@ -77,6 +77,12 @@ test('word timing: phrases align to pauses', () => {
   assert.ok(w[2].start >= 0.9);
 });
 
+test('voice: catches lines that echo once pronounced', async () => {
+  const { spokenRepeats } = await import('../src/audio/voice.js');
+  assert.deepEqual(spokenRepeats('FlexIt. Now flex it.', { FlexIt: 'Flex it' }), ['flex it']);
+  assert.deepEqual(spokenRepeats('FlexIt. Free, open source, one command away.', { FlexIt: 'Flex it' }), []);
+});
+
 test('kit: platform limits and generic copy', () => {
   const issues = lintKit({ x: 'x'.repeat(300), producthunt: { tagline: 'We are excited to share our seamless tool for everyone today' }, showhn: { title: 'My tool', text: 'hi' } });
   assert.ok(issues.some((i) => /X: 300\/280/.test(i.msg)));

@@ -2,7 +2,7 @@
   "generator": "flexit",
   "version": 1,
   "title": "FlexIt",
-  "duration": 29.4914,
+  "duration": 29.9999,
   "fps": 30,
   "bpm": 118,
   "key": "F major",
@@ -61,8 +61,8 @@
       "id": "outro",
       "type": "outro",
       "start": 26.4406,
-      "dur": 3.0508,
-      "vo": "FlexIt. Now flex it."
+      "dur": 3.5593,
+      "vo": "FlexIt. Free, open source, one command away."
     }
   ],
   "outputs": {
@@ -86,7 +86,7 @@
   "captions": {
     "srt": "captions.srt",
     "vtt": "captions.vtt",
-    "cues": 12
+    "cues": 13
   },
   "readme": {
     "gif": "readme.gif",
