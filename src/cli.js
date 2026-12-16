@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { log, c, FlexitError, ffmpegBin, writeJSON, readJSON, exists, setQuiet, pkgRoot, cacheRoot } from './util.js';
+import { log, c, FlexitError, ffmpegBin, writeJSON, readJSON, exists, setQuiet, pkgRoot, cacheRoot, mkdirp } from './util.js';
 import { exampleTimeline, loadTimeline, TONES, SCENE_TYPES, TRANSITIONS, FORMATS } from './timeline.js';
 import { MOODS } from './audio/music.js';
 
@@ -21,8 +21,11 @@ ${c.bold('Usage')}
   flexit music [timeline.json]          Write the score alone to music.wav
   flexit term record -o demo.cast -- <command>   Run a command and record its output
   flexit shoot <url|file> [-o dir]      Screenshot a site (or a click-through with --steps)
-  flexit stock search <query>           Search Pexels/Pixabay footage (--photo for photos)
-  flexit stock get <pexels:ID> [--as name]  Download a clip or photo with its credit
+  flexit stock search <query>           Search Pexels/Pixabay footage (--photo for photos,
+                                        --sheet writes numbered previews to pick from)
+  flexit stock get <pexels:ID> [--as name]  Show the clip, ask, then download it with its credit
+                                        (--approved: the user already said yes to this clip)
+  flexit stock approve <file...>        Approve stock files already in the folder
   flexit stock add <file> --credit "..."    Register your own footage
   flexit kit [dir]                      Check kit.json post copy and write launch-kit.md
   flexit kit --guide [x,linkedin,...]   What works on each platform now (hooks, hashtags, links)
@@ -40,6 +43,9 @@ ${c.bold('Keys')} (all optional)
   PEXELS_API_KEY / PIXABAY_API_KEY      Stock footage search
 `;
 
+// Flags that never take a value, so `--draft timeline.json` keeps the file as a positional.
+const BOOL = new Set(['approved', 'dark', 'draft', 'full', 'mobile', 'quick', 'stems', 'photo', 'fast', 'example', 'guide', 'json', 'list', 'quiet', 'help', 'sheet', 'yes']);
+
 function parse(argv) {
   const args = { _: [] };
   for (let i = 0; i < argv.length; i++) {
@@ -49,7 +55,7 @@ function parse(argv) {
     if (a.startsWith('--')) {
       const [k, v] = a.slice(2).split('=');
       if (v != null) args[k] = v;
-      else if (argv[i + 1] && !argv[i + 1].startsWith('-')) args[k] = argv[++i];
+      else if (!BOOL.has(k) && argv[i + 1] && !argv[i + 1].startsWith('-')) args[k] = argv[++i];
       else args[k] = true;
       continue;
     }
@@ -230,14 +236,22 @@ export async function main(argv) {
         const q = a._.slice(2).join(' ');
         if (!q) throw new FlexitError('Usage: flexit stock search <query> [--photo] [--orientation landscape|portrait|square] [--provider pexels|pixabay]');
         const res = await stock.search(q, { type: a.photo ? 'photo' : 'video', provider: a.provider || stock.defaultProvider(), orientation: a.orientation, limit: a.limit ? +a.limit : 8, minDuration: a['min-duration'] ? +a['min-duration'] : 0 });
+        if (stock.stockPolicy(dir) === 'never') log.warn('the brief says no stock footage for this video; searching only');
+        if (a.sheet) {
+          const out = typeof a.sheet === 'string' ? a.sheet : path.join(dir, `previews-${q.replace(/[^\w]+/g, '-').slice(0, 40)}.jpg`);
+          mkdirp(path.dirname(out));
+          await stock.contactSheet(res, out);
+          log.ok(`${out} ${c.dim('(numbered previews: show these to the person and ask which, if any, to use)')}`);
+        }
         if (a.json) { console.log(JSON.stringify(res, null, 2)); return 0; }
-        for (const r of res) console.log(`${c.bold(r.id.padEnd(18))} ${String(r.width + '×' + r.height).padEnd(11)} ${r.duration ? (r.duration + 's').padEnd(5) : '     '} ${c.dim(`${r.author} · ${r.page}`)}`);
+        res.forEach((r, i) => console.log(`${c.dim(String(i + 1).padStart(2))} ${c.bold(r.id.padEnd(18))} ${String(r.width + '×' + r.height).padEnd(11)} ${r.duration ? (r.duration + 's').padEnd(5) : '     '} ${c.dim(`${r.author} · ${r.page}`)}`));
         if (!res.length) log.warn('nothing found; try a broader query');
         return 0;
       }
-      if (sub === 'get') { await stock.get(a._[2], { dir, as: a.as, type: a.photo ? 'photo' : 'video' }); return 0; }
+      if (sub === 'get') { await stock.get(a._[2], { dir, as: a.as, type: a.photo ? 'photo' : 'video', approved: !!a.approved }); return 0; }
+      if (sub === 'approve') { if (!a._[2]) throw new FlexitError('Usage: flexit stock approve <file...> [--approved]'); await stock.approve(a._.slice(2), { yes: !!a.approved }); return 0; }
       if (sub === 'add') { stock.add(a._[2], { dir, as: a.as, credit: a.credit }); return 0; }
-      throw new FlexitError('Usage: flexit stock search|get|add ...');
+      throw new FlexitError('Usage: flexit stock search|get|approve|add ...');
     }
     case 'kit': {
       const { buildKit, EXAMPLE_KIT, guide } = await import('./kit.js');

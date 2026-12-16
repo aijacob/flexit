@@ -135,3 +135,25 @@ test('shoot goto steps cannot open local files outside the site', async () => {
   assert.throws(() => gotoUrl('javascript:alert(1)', 'https://app.example/', 'https://app.example/'));
   assert.throws(() => gotoUrl('chrome://settings', 'https://app.example/', 'https://app.example/'));
 });
+
+test('media inputs: playlists and ffmpeg scripts are refused', async (t) => {
+  const { mediaInput, ffmpegBin } = await import('../src/util.js');
+  const { spawnSync } = await import('node:child_process');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flexit-media-'));
+  const ts = path.join(dir, 'secret.ts');
+  const r = spawnSync(ffmpegBin(), ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=red:s=64x64:d=1', '-c:v', 'libx264', '-f', 'mpegts', ts]);
+  if (r.status !== 0) { t.skip('ffmpeg not available'); return; }
+  fs.writeFileSync(path.join(dir, 'song.m3u8'), `#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXTINF:1.0,\n${ts}\n#EXT-X-ENDLIST\n`);
+  fs.copyFileSync(path.join(dir, 'song.m3u8'), path.join(dir, 'clip.mp4'));
+  fs.writeFileSync(path.join(dir, 'concat.mp4'), `ffconcat version 1.0\nfile ${ts}\n`);
+  await assert.rejects(mediaInput(path.join(dir, 'song.m3u8'), 'audio'), /must be/);
+  await assert.rejects(mediaInput(path.join(dir, 'clip.mp4'), 'video'), /not a plain video/);
+  await assert.rejects(mediaInput(path.join(dir, 'concat.mp4'), 'video'), /not a plain video/);
+  const ok = path.join(dir, 'ok.mp4');
+  spawnSync(ffmpegBin(), ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=blue:s=64x64:d=1', '-c:v', 'libx264', ok]);
+  const { args } = await mediaInput(ok, 'video');
+  assert.deepEqual(args.slice(0, 4), ['-protocol_whitelist', 'file', '-f', 'mov']);
+  fs.writeFileSync(path.join(base, 'song.m3u8'), 'x');
+  const n = normalise({ audio: { music: { file: 'song.m3u8' } }, scenes: [{ type: 'title', text: 'x' }] }, { base });
+  assert.ok(n.errors.some((e) => /must be an audio file/.test(e)));
+});

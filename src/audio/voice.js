@@ -6,6 +6,10 @@ import os from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { ffmpeg, hash, mkdirp, exists, log, FlexitError, words as splitWords, cacheRoot } from '../util.js';
 import { readWav } from './wav.js';
+import { redact } from '../redact.js';
+
+// Provider error bodies can echo part of the key or account details; never print them raw.
+const apiError = async (name, res) => new FlexitError(`${name} error ${res.status}: ${redact((await res.text()).slice(0, 200))}`);
 
 export const PROVIDERS = ['kokoro', 'elevenlabs', 'openai', 'system'];
 const KOKORO_MODEL = 'onnx-community/Kokoro-82M-v1.0-ONNX';
@@ -57,12 +61,13 @@ async function elevenTTS(text, { voice, speed, model }, out) {
   const key = process.env.ELEVENLABS_API_KEY;
   if (!key) throw new FlexitError('ELEVENLABS_API_KEY is not set.');
   const id = voice || 'JBFqnCBsd6RMkjVDRZzb';
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) throw new FlexitError(`"${id}" is not an ElevenLabs voice id`);
   const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(id)}/with-timestamps?output_format=mp3_44100_128`, {
     method: 'POST',
     headers: { 'xi-api-key': key, 'content-type': 'application/json' },
     body: JSON.stringify({ text, model_id: model || 'eleven_multilingual_v2', voice_settings: { stability: 0.45, similarity_boost: 0.8, style: 0.25, speed: Math.min(1.2, Math.max(0.7, speed || 1)) } }),
   });
-  if (!res.ok) throw new FlexitError(`ElevenLabs error ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  if (!res.ok) throw await apiError('ElevenLabs', res);
   const j = await res.json();
   const mp3 = out.replace(/\.wav$/, '.mp3');
   fs.writeFileSync(mp3, Buffer.from(j.audio_base64, 'base64'));
@@ -76,7 +81,7 @@ async function openaiTTS(text, { voice, speed, model, instructions }, out) {
   const body = { model: model || 'gpt-4o-mini-tts', voice: voice || 'ash', input: text, response_format: 'wav', speed: speed || 1 };
   if (instructions) body.instructions = instructions;
   const res = await fetch('https://api.openai.com/v1/audio/speech', { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body: JSON.stringify(body) });
-  if (!res.ok) throw new FlexitError(`OpenAI TTS error ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  if (!res.ok) throw await apiError('OpenAI TTS', res);
   fs.writeFileSync(out, Buffer.from(await res.arrayBuffer()));
 }
 

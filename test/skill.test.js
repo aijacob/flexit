@@ -11,7 +11,7 @@ const docs = ['skills/flexit/SKILL.md', ...fs.readdirSync(path.join(root, 'skill
 // Every command the skill tells an agent to run must exist, or the agent hits an error mid-run.
 test('skill and README only reference real commands and flags', () => {
   const commands = new Set([...cli.matchAll(/case '([a-z]+)':/g)].map((m) => m[1]));
-  const subs = { term: ['record'], stock: ['search', 'get', 'add'] };
+  const subs = { term: ['record'], stock: ['search', 'get', 'approve', 'add'] };
   const problems = [];
   for (const d of docs) {
     const text = fs.readFileSync(path.join(root, d), 'utf8');

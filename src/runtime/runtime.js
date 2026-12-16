@@ -189,13 +189,15 @@
     host.innerHTML = '';
     const base = el('div', 'layer', host); base.style.background = 'var(--bg)';
     const r = rng(strSeed(kind));
+    // 'aura' is a lit studio backdrop: one soft key light from above in the background's own
+    // neutral, and the floor falling into shadow. No coloured washes; colour belongs to the content.
     if (kind === 'aura') {
-      const a = el('div', 'layer', host);
-      const b = el('div', 'layer', host);
+      const key = el('div', 'layer', host);
+      const floor = el('div', 'layer', host);
+      floor.style.background = `linear-gradient(180deg, transparent 55%, color-mix(in srgb, #000 ${light ? 5 : 22}%, transparent) 100%)`;
       return (t) => {
-        const x = 18 + Math.sin(t * 0.22) * 6, y = 12 + Math.cos(t * 0.18) * 5;
-        a.style.background = `radial-gradient(ellipse 70% 60% at ${x}% ${y}%, color-mix(in srgb, var(--accent) ${light ? 9 : 13}%, transparent), transparent 70%)`;
-        b.style.background = `radial-gradient(ellipse 60% 55% at ${92 - Math.sin(t * 0.15) * 5}% ${96 + Math.cos(t * 0.2) * 4}%, color-mix(in srgb, var(--accent2) ${light ? 4 : 5}%, transparent), transparent 70%)`;
+        const x = 50 + Math.sin(t * 0.11) * 7, y = -6 + Math.cos(t * 0.09) * 3;
+        key.style.background = `radial-gradient(ellipse 75% 70% at ${x}% ${y}%, color-mix(in srgb, ${light ? '#fff' : 'var(--fg)'} ${light ? 55 : 8}%, transparent), transparent 72%)`;
       };
     }
     if (kind === 'grid') {
@@ -204,16 +206,14 @@
       g.style.backgroundImage = `linear-gradient(color-mix(in srgb, var(--fg) 7%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--fg) 7%, transparent) 1px, transparent 1px)`;
       g.style.backgroundSize = `${step}px ${step}px`;
       g.style.maskImage = 'radial-gradient(ellipse 75% 70% at 50% 50%, #000 30%, transparent 100%)';
-      const glow = el('div', 'layer', host);
       return (t) => {
         g.style.backgroundPosition = `${(t * 0.6 * U) % step}px ${(t * 1.2 * U) % step}px`;
-        glow.style.background = `radial-gradient(ellipse 50% 45% at 50% ${48 + Math.sin(t * 0.4) * 3}%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 70%)`;
       };
     }
     if (kind === 'spot') {
       const s = el('div', 'layer', host);
       return (t) => {
-        s.style.background = `radial-gradient(ellipse 55% 75% at ${50 + Math.sin(t * 0.12) * 4}% -8%, color-mix(in srgb, var(--fg) ${light ? 6 : 13}%, transparent), transparent 72%), radial-gradient(ellipse 80% 40% at 50% 110%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 70%)`;
+        s.style.background = `radial-gradient(ellipse 55% 75% at ${50 + Math.sin(t * 0.12) * 4}% -8%, color-mix(in srgb, var(--fg) ${light ? 6 : 13}%, transparent), transparent 72%)`;
       };
     }
     void r;
@@ -263,7 +263,14 @@
   S.title = (s, host) => {
     const box = el('div', 'content ' + (s.align === 'left' ? 'left' : 'center'), host);
     let kick, kickT;
-    if (s.kicker) { kick = el('div', 'kicker', box); el('span', 'dot', kick); kickT = el('span', null, kick, s.kicker); }
+    if (s.kicker) {
+      kick = el('div', 'kicker', box); el('span', 'dot', kick); kickT = el('span', null, kick, s.kicker);
+      // one line if it can be: shrink a little before letting it wrap
+      kick.style.whiteSpace = 'nowrap';
+      let ks = parseFloat(getComputedStyle(kick).fontSize);
+      for (let i = 0; i < 12 && kick.scrollWidth > CONTENT.w + 1 && ks > 2.6 * U; i++) { ks *= 0.95; kick.style.fontSize = ks + 'px'; }
+      if (kick.scrollWidth > CONTENT.w + 1) kick.style.whiteSpace = 'normal';
+    }
     const title = el('div', 'display t-title', box);
     const spans = kinetic(title, s.text || '');
     const big = (F.name === 'vertical' ? 12.5 : F.name === 'square' || F.name === 'portrait' ? 11 : 10.5) * (STYLE === 'kinetic' ? 1.35 : 1);
@@ -355,7 +362,7 @@
     return (lt) => {
       const p = E.outExpo(prog(lt, 0.1, countEnd));
       num.textContent = fmt(from + (target - from) * p);
-      val.style.transform = `scale(${0.92 + 0.08 * E.outBack(prog(lt, 0, 0.6))})`;
+      val.style.transform = `scale(${0.96 + 0.04 * E.outExpo(prog(lt, 0, 0.8))})`;
       val.style.opacity = clamp(lt / 0.15);
       if (lab) fadeUp(lab, lt, countEnd, 0.5);
       if (src) fadeUp(src, lt, countEnd + 0.3, 0.5);
@@ -399,9 +406,10 @@
     const left = el('div', null, box);
     const right = el('div', null, box);
     right.style.position = 'relative';
-    if (land) { left.style.flex = '0 0 34%'; right.style.flex = '1'; }
+    // min-width 0: a long terminal line clips inside its window instead of pushing the row past the safe area
+    if (land) { left.style.flex = '0 0 36%'; right.style.flex = '1'; right.style.minWidth = '0'; left.style.minWidth = '0'; }
     if (!s.heading) left.style.display = 'none';
-    const h = heading(s, left, { size: land ? 6.4 : F.name === 'vertical' ? 7.6 : 6, width: land ? CONTENT.w * 0.34 : CONTENT.w, lines: land ? 4 : 2, subSize: land ? 2.5 : F.name === 'vertical' ? 3.2 : 2.5 });
+    const h = heading(s, left, { size: land ? 7.2 : F.name === 'vertical' ? 7.6 : 6.4, width: land ? CONTENT.w * 0.36 : CONTENT.w, lines: land ? 4 : 2, subSize: land ? 2.5 : F.name === 'vertical' ? 3.2 : 2.5 });
     return { box, left, right, h, land };
   }
 
@@ -778,7 +786,6 @@
   };
 
   S.outro = (s, host) => {
-    const glow = el('div', 'glow', host);
     const box = el('div', 'content center', host);
     const logoSrc = s.logo || B.logo;
     let mark;
@@ -811,12 +818,11 @@
     const mSpans = mark.classList.contains('wordmark') ? [...mark.querySelectorAll('.wi')] : [];
     return (lt) => {
       const p = E.outExpo(prog(lt, 0, 0.9));
-      glow.style.opacity = 0.9 * p;
-      glow.style.transform = `translate(-50%,-50%) scale(${0.7 + 0.3 * p + 0.04 * Math.sin(lt * 1.3)})`;
+      void p;
       if (mSpans.length) animWords(mSpans, lt, 0.05, { stagger: 0.07, style: 'rise' });
-      else { mark.style.opacity = clamp(lt / 0.2); mark.style.transform = `scale(${0.82 + 0.18 * E.outBack(prog(lt, 0, 0.7))})`; if (mark._wm) fadeUp(mark._wm, lt, 0.25, 0.6); }
+      else { mark.style.opacity = clamp(lt / 0.2); mark.style.transform = `scale(${0.94 + 0.06 * E.outExpo(prog(lt, 0, 0.8))})`; if (mark._wm) fadeUp(mark._wm, lt, 0.25, 0.6); }
       if (sub) fadeUp(sub, lt, 0.45, 0.6);
-      if (cta) { const q = E.outBack(prog(lt, 0.7, 1.25)); cta.style.opacity = clamp(prog(lt, 0.7, 0.85)); cta.style.transform = `translateY(${(1 - q) * 3 * U}px) scale(${0.9 + 0.1 * q})`; }
+      if (cta) { const q = E.outExpo(prog(lt, 0.7, 1.3)); cta.style.opacity = clamp(prog(lt, 0.7, 0.9)); cta.style.transform = `translateY(${(1 - q) * 2 * U}px)`; }
       if (handle) fadeUp(handle, lt, 1.0, 0.5);
       if (qr) fadeUp(qr, lt, 1.1, 0.5);
       box.style.transform = `scale(${1 + 0.015 * (lt / s.dur)})`;
@@ -893,6 +899,14 @@
   const twin = (s) => (s.transition === 'cut' ? 0 : s.transition === 'flash' ? 0.2 : Math.min(0.6, Math.max(0.36, TL.beat * 0.75)));
   scenes.forEach((sc, i) => { if (i > 0) { const w = twin(sc.s); sc.tin = w; scenes[i - 1].tout = w; sc.tkind = sc.s.transition; if (w > 0) events.push({ type: sc.s.transition === 'flash' ? 'flash' : 'whoosh', t: sc.s.start - w / 2, scene: sc.s.id, dur: w, kind: sc.s.transition }); } });
   scenes.forEach((sc) => { sc.tin = sc.tin || 0; sc.tout = sc.tout || 0; });
+  // A scene that slides or fades in starts its entrances a few frames before the cut, so it
+  // arrives with its content already moving instead of as an empty frame. Text leading the
+  // voice by ~6 frames is normal editing; sounds tied to on-screen actions move with it.
+  scenes.forEach((sc) => { sc.lead = sc.tin > 0 ? Math.min(0.2, sc.tin / 2) : 0; });
+  const leadOf = (id) => scenes.find((x) => x.s.id === id)?.lead || 0;
+  const MUSIC_TIED = new Set(['impact', 'whoosh', 'flash']);
+  events.forEach((e) => { if (!MUSIC_TIED.has(e.type)) e.t = +(e.t - leadOf(e.scene)).toFixed(4); });
+  readables.forEach((r) => { const l = leadOf(r.scene); r.start -= l; r.end -= l; });
   // Readability windows exclude the outgoing transition
   readables.forEach((r) => { const sc = scenes.find((x) => x.s.id === r.scene); r.end = Math.min(r.end, sc.s.start + sc.s.dur - sc.tout / 2); });
 
@@ -1008,7 +1022,7 @@
       if (!vis) continue;
       const lt = t - st;
       if (sc.bgUpd) sc.bgUpd(lt, sc.s.dur);
-      sc.upd(Math.max(0, lt));
+      sc.upd(Math.max(0, lt + sc.lead));
       applyTransition(sc, t);
     }
     globalFx(t);

@@ -12,7 +12,8 @@
     "schema",
     "skills",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "SECURITY.md"
   ],
   "engines": {
     "node": ">=22"

@@ -182,7 +182,7 @@ export async function render(file, opts = {}) {
       log.step(`Rendering ${fmt} ${FORMATS[fmt].w}×${FORMATS[fmt].h} (${FORMATS[fmt].label})`);
       const html = pageHtml(tl, prep, extra, fmt);
       const video = await captureFormat(browser, html, fmt, tl, { workDir, workers, posterT, draft: tl.draft });
-      const outFile = path.join(outDir, `${opts.name || 'flexit'}-${fmt}.mp4`);
+      const outFile = path.join(outDir, `${String(opts.name || 'flexit').replace(/[^\w.-]+/g, '-').replace(/^\.+/, '') || 'flexit'}-${fmt}.mp4`);
       const a = ['-y', '-i', video, '-i', mix.file, '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-af', 'apad', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-t', (tl.frames / tl.fps).toFixed(4), '-movflags', '+faststart'];
       if (cues.length && opts.softSubs !== false) { /* soft subs only for mkv/mov; mp4 keeps burned captions + sidecar files */ }
       await ffmpeg([...a, outFile]);

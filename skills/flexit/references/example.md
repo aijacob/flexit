@@ -4,13 +4,18 @@ FlexIt's own launch video: 30 seconds, four formats, zero errors and zero warnin
 
 ## The plan behind it
 
-- **What it is**: a CLI and agent skill that turns a repo into a launch video.
-- **For**: developers who ship side projects and never make the video.
-- **Angle**: you already did the hard part; the video is one command.
-- **Keywords**: "launch video" (spoken in the reveal, about 5 seconds in, so it is also on screen as the kicker in the very first frame, which puts it inside the first 3 seconds), "voiceover", "product demo video".
-- **Hook**: the viewer's problem in six words, "You shipped it. Nobody saw it."
-- **Proof**: a real recorded run of `flexit render` (not a mockup), the three things people get, a stat that is true by construction (0 minutes in an editor), the CI snippet.
-- **Outro**: name, tagline, install command. The voice line avoids echoing the slogan ("FlexIt. Now flex it." sounded like "flex it, now flex it").
+| | |
+|---|---|
+| What it is | A CLI and agent skill that turns a repo into a launch video |
+| Who it is for | Developers who ship side projects and never make the video |
+| Angle | You already did the hard part; the video is one command |
+| Hook | The viewer's problem in six words: "You shipped it. Nobody saw it." |
+| Proof | A real recorded run of `flexit render`, the three things people get, a stat that is true by construction (0 minutes in an editor), the CI snippet |
+| Outro | Name, tagline, install command |
+
+The keywords were "launch video", "voiceover" and "product demo video". The first one is spoken in the reveal about 5 seconds in, which is too late on its own, so it also sits in the kicker of the very first frame. That puts it inside the first 3 seconds where TikTok and Instagram search read it.
+
+The outro line had to change once. "FlexIt. Now flex it." sounds like "flex it, now flex it" when spoken, so the voice says "FlexIt. Free, open source, one command away." instead.
 
 ## The timeline
 

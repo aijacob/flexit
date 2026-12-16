@@ -1,7 +1,8 @@
 import path from 'node:path';
 import fs from 'node:fs';
-import { readJSON, FlexitError, words, exists } from './util.js';
+import { readJSON, FlexitError, words, exists, MEDIA_EXT } from './util.js';
 import { isInside, projectRoot, LIMITS } from './safety.js';
+import { stockStatus } from './stock.js';
 
 export const FORMATS = {
   landscape: { w: 1920, h: 1080, label: '16:9', platforms: 'X, LinkedIn, YouTube, Product Hunt' },
@@ -13,7 +14,7 @@ export const FORMAT_ALIASES = { '16:9': 'landscape', '9:16': 'vertical', '1:1': 
 
 /** Design styles: how the video looks. Independent of tone (how it moves and sounds). */
 export const STYLES = {
-  studio: { bg: 'aura', grain: 0.05, caption: 'pop', label: 'Dark, glowing, polished product film' },
+  studio: { bg: 'aura', grain: 0.03, caption: 'pop', label: 'Dark, studio-lit, polished product film' },
   minimal: { bg: 'solid', grain: 0, caption: 'clean', transition: 'fade', display: 'Inter', label: 'Quiet, lots of space, thin lines, no effects' },
   editorial: { bg: 'solid', grain: 0.03, caption: 'clean', transition: 'fade', display: 'Instrument Serif', label: 'Magazine serif headlines, rules, left-aligned' },
   kinetic: { bg: 'solid', grain: 0, caption: 'box', transition: 'cut', display: 'Archivo Black', flip: true, label: 'Huge type that fills the frame, color-block scene flips' },
@@ -27,14 +28,14 @@ export const TRANSITIONS = ['cut', 'fade', 'push', 'wipe', 'zoom', 'flash', 'ris
 
 /** Tone presets: defaults for look, motion, music and captions. Freeform tone text still flows to the agent. */
 export const TONES = {
-  default: { mood: 'uplifting', bpm: 118, display: 'Space Grotesk', body: 'Inter', transition: 'push', bg: 'aura', grain: 0.05, caption: 'pop', voice: 'af_heart', speed: 1.08 },
+  default: { mood: 'uplifting', bpm: 118, display: 'Space Grotesk', body: 'Inter', transition: 'push', bg: 'aura', grain: 0.03, caption: 'pop', voice: 'af_heart', speed: 1.08 },
   polished: { mood: 'corporate', bpm: 104, display: 'Instrument Serif', body: 'Inter', transition: 'fade', bg: 'solid', grain: 0.03, caption: 'clean', voice: 'af_heart', speed: 1.0 },
   'yc-parody': { mood: 'corporate', bpm: 110, display: 'Inter', body: 'Inter', transition: 'cut', bg: 'solid', grain: 0.02, caption: 'clean', voice: 'af_heart', speed: 0.98 },
   chaotic: { mood: 'energetic', bpm: 132, display: 'Archivo Black', body: 'Inter', transition: 'flash', bg: 'grid', grain: 0.09, caption: 'loud', voice: 'af_heart', speed: 1.12 },
   deadpan: { mood: 'minimal', bpm: 92, display: 'Inter', body: 'Inter', transition: 'fade', bg: 'solid', grain: 0.02, caption: 'clean', voice: 'af_heart', speed: 0.95 },
-  cinematic: { mood: 'cinematic', bpm: 96, display: 'Bebas Neue', body: 'Inter', transition: 'zoom', bg: 'spot', grain: 0.07, caption: 'clean', voice: 'af_heart', speed: 0.98 },
+  cinematic: { mood: 'cinematic', bpm: 96, display: 'Bebas Neue', body: 'Inter', transition: 'zoom', bg: 'spot', grain: 0.05, caption: 'clean', voice: 'af_heart', speed: 0.98 },
   'app-store': { mood: 'corporate', bpm: 112, display: 'Inter', body: 'Inter', transition: 'push', bg: 'solid', grain: 0.0, caption: 'pop', voice: 'af_heart', speed: 1.08 },
-  chill: { mood: 'chill', bpm: 88, display: 'Space Grotesk', body: 'Inter', transition: 'fade', bg: 'aura', grain: 0.05, caption: 'clean', voice: 'af_heart', speed: 1.0 },
+  chill: { mood: 'chill', bpm: 88, display: 'Space Grotesk', body: 'Inter', transition: 'fade', bg: 'aura', grain: 0.03, caption: 'clean', voice: 'af_heart', speed: 1.0 },
 };
 
 export const DEFAULT_COLORS = { bg: '#0C0B10', fg: '#F6F3EC', accent: '#FF5B1F', accent2: '#B8F35A', muted: '#9A96A6', surface: '#17151D' };
@@ -80,7 +81,10 @@ export function normalise(raw, { base, config = {}, configFile = null, brief = n
     if (/^[a-z][a-z0-9+.-]*:\/\//i.test(ref)) { errors.push(`${label}: "${ref}" must be a local file, not a URL`); return; }
     const p = path.resolve(base, ref);
     if (!exists(p)) { errors.push(`${label}: file not found ${ref}`); return; }
-    if (!isInside(root, p)) errors.push(`${label}: ${ref} is outside the project folder (${root}); copy it into the project first`);
+    if (!isInside(root, p)) { errors.push(`${label}: ${ref} is outside the project folder (${root}); copy it into the project first`); return; }
+    const st = stockStatus(p);
+    if (st && B.stock === 'never') errors.push(`${label}: ${ref} is stock footage, and the brief says no stock footage`);
+    else if (st && !st.approved) errors.push(`${label}: stock clip ${ref} was never approved. Show it to the person; if they want it, run \`flexit stock approve ${path.relative(process.cwd(), p)}\``);
   };
   if (!tl.tone && B.tone) tl.tone = B.tone;
   if (!tl.formats && B.formats) tl.formats = B.formats;
@@ -184,7 +188,10 @@ export function normalise(raw, { base, config = {}, configFile = null, brief = n
     if (s.vo && words(s.vo).length > 40) warnings.push(`scene ${s.id}: voiceover line is ${words(s.vo).length} words; keep lines short (under 25 words)`);
   });
   if (tl.brand.logo && !/^</.test(tl.brand.logo)) checkFile('brand logo', tl.brand.logo);
-  if (tl.audio.music.file) checkFile('music', tl.audio.music.file);
+  if (tl.audio.music.file) {
+    checkFile('music', tl.audio.music.file);
+    if (!MEDIA_EXT.audio.test(tl.audio.music.file)) errors.push(`music: ${tl.audio.music.file} must be an audio file (mp3, wav, m4a, aac, ogg, opus or flac)`);
+  }
   for (const role of ['display', 'body', 'mono']) {
     const f = tl.brand.fonts[role];
     const srcs = f && typeof f === 'object' && f.src ? (Array.isArray(f.src) ? f.src.map((x) => x.src) : [f.src]) : [];

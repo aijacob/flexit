@@ -1,41 +1,13 @@
 {
   "errors": 0,
   "warnings": 0,
-  "loudness": {
-    "I": -14,
-    "TP": -1.4
-  },
-  "duration": 29.9999,
+  "loudness": null,
+  "duration": 29.4914,
   "formats": [
     "landscape",
     "vertical",
     "portrait",
     "square"
   ],
-  "issues": [
-    {
-      "level": "info",
-      "code": "size",
-      "msg": "landscape is 30.3 MB; Discord free accounts cap uploads at 10 MB",
-      "format": "landscape"
-    },
-    {
-      "level": "info",
-      "code": "size",
-      "msg": "vertical is 29.5 MB; Discord free accounts cap uploads at 10 MB",
-      "format": "vertical"
-    },
-    {
-      "level": "info",
-      "code": "size",
-      "msg": "portrait is 22.5 MB; Discord free accounts cap uploads at 10 MB",
-      "format": "portrait"
-    },
-    {
-      "level": "info",
-      "code": "size",
-      "msg": "square is 18.4 MB; Discord free accounts cap uploads at 10 MB",
-      "format": "square"
-    }
-  ]
+  "issues": []
 }

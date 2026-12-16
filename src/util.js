@@ -119,12 +119,29 @@ export function ffmpegPipe(args) {
   };
 }
 
+/*
+ * User media (footage, music) is opened only as a real media container: playlists (HLS) and
+ * concat scripts can make ffmpeg read other files or hosts, so they are refused, the demuxer is
+ * pinned to what was detected, and only the local file protocol is allowed.
+ */
+const MEDIA_LIST = { video: ['mp4', 'webm', 'mov', 'm4v', 'mkv'], audio: ['mp3', 'wav', 'm4a', 'aac', 'ogg', 'oga', 'opus', 'flac'] };
+export const MEDIA_EXT = Object.fromEntries(Object.entries(MEDIA_LIST).map(([k, v]) => [k, new RegExp(`\\.(${v.join('|')})$`, 'i')]));
+const DEMUXERS = { 'mov,mp4,m4a,3gp,3g2,mj2': 'mov', 'matroska,webm': 'matroska', mp3: 'mp3', wav: 'wav', ogg: 'ogg', flac: 'flac', aac: 'aac' };
+
+export async function mediaInput(file, kind) {
+  if (!MEDIA_EXT[kind].test(file)) throw new FlexitError(`${path.basename(file)}: ${kind} must be ${MEDIA_LIST[kind].join(', ')}`);
+  const info = await probe(file, { safe: true });
+  const demuxer = DEMUXERS[info.format];
+  if (!demuxer) throw new FlexitError(`${path.basename(file)} is not a plain ${kind} file (detected "${info.format || 'unknown'}")`, 'Playlists and ffmpeg scripts are not accepted; export a normal media file.');
+  return { info, args: ['-protocol_whitelist', 'file', '-f', demuxer, '-i', file] };
+}
+
 /** Probe media via ffmpeg -i (no ffprobe needed). */
-export async function probe(file) {
+export async function probe(file, { safe = false } = {}) {
   const bin = requireFfmpeg();
-  const r = spawnSync(bin, ['-hide_banner', '-i', file], { encoding: 'utf8' });
+  const r = spawnSync(bin, ['-hide_banner', ...(safe ? ['-protocol_whitelist', 'file'] : []), '-i', file], { encoding: 'utf8', timeout: 60000 });
   const s = r.stderr || '';
-  const out = { duration: null, width: null, height: null, fps: null, hasAudio: /Audio:/.test(s), hasVideo: /Video:/.test(s), raw: s };
+  const out = { duration: null, width: null, height: null, fps: null, format: (s.match(/Input #0, (.+?), from /) || [])[1] || null, hasAudio: /Audio:/.test(s), hasVideo: /Video:/.test(s), raw: s };
   const d = s.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/);
   if (d) out.duration = +d[1] * 3600 + +d[2] * 60 + +d[3];
   const v = s.match(/Video:.*?(\d{2,5})x(\d{2,5})/);

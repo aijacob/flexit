@@ -31,7 +31,7 @@ Brand (colors, fonts, logo, url, install, handle, pronounce) lives in `flexit.co
 
 | `look.style` | Look |
 |---|---|
-| `studio` | Dark, soft glow, cards with depth (default) |
+| `studio` | Dark, studio-lit, cards with depth (default) |
 | `minimal` | No effects, hairline borders, lots of space |
 | `editorial` | Serif headlines, left aligned, printed rules |
 | `kinetic` | Oversized type, text scenes flip onto a solid accent field, hard cuts |

@@ -53,6 +53,7 @@ export const QUESTIONS = [
   { key: 'style', header: 'Style', question: 'Which design style?', multi: false, options: Object.entries(STYLES).map(([v, s]) => ({ value: v, label: v[0].toUpperCase() + v.slice(1), description: s.label })) },
   { key: 'subtitles', header: 'Subtitles', question: 'Burned-in subtitles? (most feeds autoplay muted)', multi: false, options: [...Object.entries(CAPTION_STYLES).map(([v, d]) => ({ value: v, label: v[0].toUpperCase() + v.slice(1), description: d })), { value: 'off', label: 'No subtitles' }] },
   { key: 'postCaptions', header: 'Post copy', question: 'Write the post captions too, tuned for each platform (hooks, hashtags, keywords, link placement)?', multi: false, options: [{ value: 'yes', label: 'Yes, for every platform' }, { value: 'no', label: 'No, just the video' }] },
+  { key: 'stock', header: 'Stock', question: 'Stock footage (Pexels, Pixabay) where it helps set a scene?', multi: false, options: [{ value: 'ask', label: 'Ask me before adding any clip', description: 'you see numbered previews and pick' }, { value: 'never', label: 'No stock footage', description: 'only my product, screenshots and own footage' }] },
   { key: 'voice', header: 'Voice', question: 'Voiceover?', multi: false, options: Object.entries(VOICES).map(([v, x]) => ({ value: v, label: x.label })) },
   { key: 'audience', header: 'Audience', question: 'Who is it for?', multi: false, options: ['developers', 'consumers', 'business buyers', 'creators', 'investors', 'students and parents', 'job seekers'].map((v) => ({ value: v, label: v[0].toUpperCase() + v.slice(1) })) },
   { key: 'length', header: 'Length', question: 'How long?', multi: false, options: [15, 30, 45, 60].map((n) => ({ value: n, label: `About ${n} seconds` })) },
@@ -85,6 +86,7 @@ export function resolveBrief(ans = {}) {
     cta: ans.cta || (purpose === 'hiring' ? 'visit' : 'install'),
     subtitles: { enabled: !!subStyle, style: subStyle || 'pop' },
     postCaptions: ans.postCaptions !== 'no' && ans.postCaptions !== false,
+    stock: ans.stock === 'never' ? 'never' : 'ask',
     kitPlatforms: [...new Set(platforms.map((p) => PLATFORMS[p].kit).filter(Boolean))],
     voice: { enabled: !!v.voice, voice: v.voice },
     music: ans.music === 'none' ? { enabled: false } : { mood: MOODS[ans.music] ? ans.music : null },
@@ -101,6 +103,7 @@ export function describeBrief(b) {
     `Formats: ${b.formats.map((f) => `${f} ${fmt[f]}`).join(', ')} (for ${b.platforms.map((p) => PLATFORMS[p].label).join(', ')})`,
     `Style: ${b.style}, tone: ${b.tone}${b.music.enabled === false ? ', no music' : b.music.mood ? `, ${b.music.mood} music` : ''}`,
     `Voice: ${b.voice.enabled ? b.voice.voice : 'none'}; subtitles: ${b.subtitles.enabled ? b.subtitles.style : 'off'}`,
+    `Stock footage: ${b.stock === 'never' ? 'none' : 'only clips you approve'}`,
     `Post captions: ${b.postCaptions ? b.kitPlatforms.join(', ') || 'none needed' : 'no'}; call to action: ${b.cta}`,
   ];
 }

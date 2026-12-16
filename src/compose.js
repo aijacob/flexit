@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import QRCode from 'qrcode';
-import { fsUrl, hash, mkdirp, exists, ffmpeg, probe, pkgRoot, readJSON, log } from './util.js';
+import { fsUrl, hash, mkdirp, exists, ffmpeg, mediaInput, pkgRoot, readJSON, log } from './util.js';
 import { imageSize, castToLines, ansiToLines } from './media.js';
 import { resolveFonts } from './fonts.js';
 import { FORMATS } from './timeline.js';
@@ -92,7 +92,7 @@ async function prepFootage(id, base, workDir, tl) {
   if (IMG.test(abs)) return { kind: 'image', src: fsUrl(abs) };
   if (!VID.test(abs)) return null;
   const need = Math.max(...tl.scenes.filter((s) => JSON.stringify([s.src, s.bg]).includes(id)).map((s) => (s.dur || 6) * (s.speed || 1) + (s.from || s.bg?.from || 0)), 4) + 0.5;
-  const info = await probe(abs);
+  const { info, args: input } = await mediaInput(abs, 'video');
   const fps = tl.fps;
   const dir = mkdirp(path.join(workDir, 'footage', hash(abs, fs.statSync(abs).mtimeMs, need, fps, tl.draft)));
   const done = path.join(dir, '.done');
@@ -101,7 +101,7 @@ async function prepFootage(id, base, workDir, tl) {
     const short = tl.draft ? 540 : 1080;
     const scale = portrait ? `scale=${short}:-2` : `scale=-2:${short}`;
     const from = 0;
-    await ffmpeg(['-y', '-ss', String(from), '-t', String(Math.min(need, info.duration || need)), '-i', abs, '-vf', `fps=${fps},${scale}`, '-q:v', tl.draft ? '6' : '3', path.join(dir, '%05d.jpg')]);
+    await ffmpeg(['-y', '-ss', String(from), '-t', String(Math.min(need, info.duration || need)), ...input, '-vf', `fps=${fps},${scale}`, '-q:v', tl.draft ? '6' : '3', path.join(dir, '%05d.jpg')]);
     fs.writeFileSync(done, '');
   }
   const count = fs.readdirSync(dir).filter((f) => f.endsWith('.jpg')).length;

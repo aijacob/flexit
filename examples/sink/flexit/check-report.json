@@ -1,14 +1,12 @@
 {
   "errors": 0,
   "warnings": 0,
-  "loudness": {
-    "I": -13.7,
-    "TP": -1.1
-  },
+  "loudness": null,
   "duration": 20.1922,
   "formats": [
+    "landscape",
     "vertical",
-    "landscape"
+    "square"
   ],
   "issues": []
 }

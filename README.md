@@ -44,7 +44,7 @@ A TikTok ad and an investor update are different videos. Before planning, FlexIt
 
 | `studio` | `minimal` | `editorial` | `kinetic` | `brutal` | `terminal` |
 |---|---|---|---|---|---|
-| Dark, soft glow, cards with depth | No effects, hairlines, space | Serif headlines, printed rules | Oversized type, colour-block flips, hard cuts | Thick borders, offset shadows | Mono type, phosphor glow, scanlines |
+| Dark, studio-lit, cards with depth | No effects, hairlines, space | Serif headlines, printed rules | Oversized type, colour-block flips, hard cuts | Thick borders, offset shadows | Mono type, phosphor glow, scanlines |
 
 Styles use your brand colours; they change type, surfaces, motion and subtitle defaults.
 
@@ -68,7 +68,7 @@ It even checks that your keyword is **said or shown in the first 3 seconds of th
 - **Subtitles timed to the voice.** Word-level highlighting, merged so no caption flashes by, placed above each platform's interface.
 - **One timeline, three formats.** Layouts adapt per aspect ratio. No re-running and getting a different video.
 - **Shows the real thing.** `flexit term record` runs your CLI and replays its real output. `flexit shoot` screenshots your site or clicks through a flow with a moving cursor. Code scenes use your real snippets.
-- **Stock footage when it helps.** Search and download Pexels or Pixabay clips from the terminal, with credits recorded for you.
+- **Stock footage only with your yes.** FlexIt shows numbered previews of Pexels or Pixabay clips and asks before adding any. A clip nobody approved fails the render, and credits are recorded for you. Turn stock off entirely in the brief.
 - **Checks you do not have to eyeball.** Text contrast is measured against what is actually behind it. Every line is checked for reading time, overflow, collisions and platform safe zones. Frames, loudness (-14 LUFS), file sizes, and secrets or personal data in the frames are all checked too. Scenes stretch on their own when their text or voiceover needs more time.
 - **Ships from CI.** A GitHub Action renders the video and attaches it to every release.
 - **Works on Windows, macOS and Linux.** No symlinks, falls back to your installed Chrome or Edge, uses the OS voice if all else fails.
@@ -141,8 +141,9 @@ Brand colors, fonts, logo, install command and pronunciations live in `flexit.co
 | `flexit music` | Write the score alone to `music.wav` (`--mood`, `--bpm`, `--key`, `--seed`) |
 | `flexit term record -o x.cast -- <cmd>` | Run a command and record its real output; secrets and home paths are redacted |
 | `flexit shoot <url\|file>` | Screenshots; `--full`, `--mobile`, `--steps steps.json` for a click-through |
-| `flexit stock search <query>` | Pexels or Pixabay clips (`--photo`, `--orientation portrait`) |
-| `flexit stock get pexels:<id>` | Download with its credit recorded |
+| `flexit stock search <query>` | Pexels or Pixabay clips (`--photo`, `--orientation portrait`, `--sheet` for numbered previews) |
+| `flexit stock get pexels:<id>` | Shows the clip, asks, then downloads it with its credit |
+| `flexit stock approve <file>` | Approve a stock file that is already in the folder |
 | `flexit kit` | Check `kit.json` post captions against each platform's rules and write `launch-kit.md` |
 | `flexit kit --guide` | What works on each platform now: hooks, hashtags, links, keywords |
 | `flexit doctor` | What is installed, what is missing, how to fix it |
@@ -188,7 +189,8 @@ The check report is posted to the job summary, the files are uploaded as an arti
 - The render page runs under a strict Content Security Policy. It can load the files the timeline declared and nothing else: no other local files, no network, and no scripts except FlexIt's own. Custom `html` scenes and inline SVG logos are sanitized as well.
 - `term record` redacts API keys, tokens, passwords, emails and home paths before saving.
 - Checks fail the render if a key, token or password shows up in the frames or in any image you add (images are read with OCR when `tesseract` is installed). They also warn on emails, phone numbers and internal hostnames.
-- Stock downloads only come from Pexels, Pixabay and their CDNs over https. They are size-capped and checked to be video or image content.
+- Stock footage is added only after you say yes to each clip, and a render fails on any stock clip without a recorded approval. Downloads only come from Pexels, Pixabay and their CDNs over https, size-capped and checked to be video or image content.
+- Footage and music must be plain media files. Playlists and ffmpeg scripts, which can point ffmpeg at other files, are refused.
 - `shoot --steps` can only navigate to web pages, or to files inside the site folder you pointed it at.
 - Content fetched from websites is treated as data. The skill never runs anything it downloaded.
 
