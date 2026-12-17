@@ -4,6 +4,7 @@
   "formats": [
     "landscape",
     "vertical",
+    "portrait",
     "square"
   ],
   "audio": {
@@ -27,7 +28,7 @@
       "id": "hook",
       "type": "title",
       "beats": 4,
-      "kicker": "flexit",
+      "kicker": "flexit \u00b7 launch videos from your code",
       "text": "You shipped it.\nNobody *saw* it.",
       "vo": "You shipped it. Nobody saw it."
     },
@@ -59,7 +60,7 @@
       "items": [
         {
           "label": "Voiceover",
-          "detail": "Kokoro runs free and offline"
+          "detail": "Kokoro, free and offline"
         },
         {
           "label": "Subtitles",
@@ -68,7 +69,7 @@
         {
           "label": "Every format",
           "say": "format",
-          "detail": "16:9, 9:16, 1:1 and a README GIF"
+          "detail": "9:16, 16:9, 4:5, 1:1 and a GIF"
         }
       ],
       "vo": "Voiceover, subtitles, every format. One timeline."
@@ -101,7 +102,7 @@
       "beats": 6,
       "text": "FlexIt",
       "sub": "You shipped it. Now flex it.",
-      "vo": "FlexIt. Now flex it."
+      "vo": "FlexIt. Free, open source, one command away."
     }
   ]
 }

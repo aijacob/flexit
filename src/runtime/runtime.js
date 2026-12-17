@@ -148,13 +148,16 @@
     landscape: { x: 0.065 * W, top: 0.09 * H, bottom: 0.09 * H, capTop: 0.80 * H, capH: 0.13 * H, capSize: 4.6 * U, capW: 0.8 * W },
     square: { x: 0.07 * W, top: 0.08 * H, bottom: 0.08 * H, capTop: 0.785 * H, capH: 0.145 * H, capSize: 4.8 * U, capW: 0.86 * W },
     vertical: { x: 0.135 * W, top: 0.135 * H, bottom: 0.20 * H, capTop: 0.655 * H, capH: 0.12 * H, capSize: 5.6 * U, capW: 0.72 * W },
+    portrait: { x: 0.075 * W, top: 0.075 * H, bottom: 0.08 * H, capTop: 0.79 * H, capH: 0.13 * H, capSize: 5 * U, capW: 0.84 * W },
   }[F.name];
+  if (D.captions.style === 'single') { SAFE.capSize *= 1.7; }
   const contentBottom = capOn ? H - SAFE.capTop + (F.name === 'vertical' ? 0.015 * H : 0.01 * H) : SAFE.bottom;
   css('--safe-x', SAFE.x + 'px'); css('--safe-top', SAFE.top + 'px'); css('--content-bottom', contentBottom + 'px');
   css('--cap-top', SAFE.capTop + 'px'); css('--cap-h', SAFE.capH + 'px'); css('--cap-size', SAFE.capSize + 'px'); css('--cap-w', SAFE.capW + 'px');
   const CONTENT = { x: SAFE.x, y: SAFE.top, w: W - 2 * SAFE.x, h: H - SAFE.top - contentBottom };
 
-  const stage = el('div', `fmt-${F.name} tone-${TL.tone}`, document.body);
+  const STYLE = TL.look.style || 'studio';
+  const stage = el('div', `fmt-${F.name} tone-${TL.tone} style-${STYLE}`, document.body);
   stage.id = 'stage';
   if (light) stage.classList.add('light');
   const bgLayer = el('div', 'layer', stage);
@@ -164,6 +167,7 @@
   const vignette = el('div', null, stage); vignette.id = 'vignette';
   const capLayer = el('div', `cap-${D.captions.style}`, stage); capLayer.id = 'captions';
   const grainCanvas = el('canvas', null, stage); grainCanvas.id = 'grain';
+  if (TL.look.scanlines) { const sl = el('div', null, stage); sl.id = 'scanlines'; }
 
   // ---------- registry ----------
   const events = [];
@@ -185,13 +189,15 @@
     host.innerHTML = '';
     const base = el('div', 'layer', host); base.style.background = 'var(--bg)';
     const r = rng(strSeed(kind));
+    // 'aura' is a lit studio backdrop: one soft key light from above in the background's own
+    // neutral, and the floor falling into shadow. No coloured washes; colour belongs to the content.
     if (kind === 'aura') {
-      const a = el('div', 'layer', host);
-      const b = el('div', 'layer', host);
+      const key = el('div', 'layer', host);
+      const floor = el('div', 'layer', host);
+      floor.style.background = `linear-gradient(180deg, transparent 55%, color-mix(in srgb, #000 ${light ? 5 : 22}%, transparent) 100%)`;
       return (t) => {
-        const x = 18 + Math.sin(t * 0.22) * 6, y = 12 + Math.cos(t * 0.18) * 5;
-        a.style.background = `radial-gradient(ellipse 70% 60% at ${x}% ${y}%, color-mix(in srgb, var(--accent) ${light ? 9 : 13}%, transparent), transparent 70%)`;
-        b.style.background = `radial-gradient(ellipse 60% 55% at ${92 - Math.sin(t * 0.15) * 5}% ${96 + Math.cos(t * 0.2) * 4}%, color-mix(in srgb, var(--accent2) ${light ? 4 : 5}%, transparent), transparent 70%)`;
+        const x = 50 + Math.sin(t * 0.11) * 7, y = -6 + Math.cos(t * 0.09) * 3;
+        key.style.background = `radial-gradient(ellipse 75% 70% at ${x}% ${y}%, color-mix(in srgb, ${light ? '#fff' : 'var(--fg)'} ${light ? 55 : 8}%, transparent), transparent 72%)`;
       };
     }
     if (kind === 'grid') {
@@ -200,16 +206,14 @@
       g.style.backgroundImage = `linear-gradient(color-mix(in srgb, var(--fg) 7%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--fg) 7%, transparent) 1px, transparent 1px)`;
       g.style.backgroundSize = `${step}px ${step}px`;
       g.style.maskImage = 'radial-gradient(ellipse 75% 70% at 50% 50%, #000 30%, transparent 100%)';
-      const glow = el('div', 'layer', host);
       return (t) => {
         g.style.backgroundPosition = `${(t * 0.6 * U) % step}px ${(t * 1.2 * U) % step}px`;
-        glow.style.background = `radial-gradient(ellipse 50% 45% at 50% ${48 + Math.sin(t * 0.4) * 3}%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 70%)`;
       };
     }
     if (kind === 'spot') {
       const s = el('div', 'layer', host);
       return (t) => {
-        s.style.background = `radial-gradient(ellipse 55% 75% at ${50 + Math.sin(t * 0.12) * 4}% -8%, color-mix(in srgb, var(--fg) ${light ? 6 : 13}%, transparent), transparent 72%), radial-gradient(ellipse 80% 40% at 50% 110%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 70%)`;
+        s.style.background = `radial-gradient(ellipse 55% 75% at ${50 + Math.sin(t * 0.12) * 4}% -8%, color-mix(in srgb, var(--fg) ${light ? 6 : 13}%, transparent), transparent 72%)`;
       };
     }
     void r;
@@ -259,10 +263,17 @@
   S.title = (s, host) => {
     const box = el('div', 'content ' + (s.align === 'left' ? 'left' : 'center'), host);
     let kick, kickT;
-    if (s.kicker) { kick = el('div', 'kicker', box); el('span', 'dot', kick); kickT = el('span', null, kick, s.kicker); }
+    if (s.kicker) {
+      kick = el('div', 'kicker', box); el('span', 'dot', kick); kickT = el('span', null, kick, s.kicker);
+      // one line if it can be: shrink a little before letting it wrap
+      kick.style.whiteSpace = 'nowrap';
+      let ks = parseFloat(getComputedStyle(kick).fontSize);
+      for (let i = 0; i < 12 && kick.scrollWidth > CONTENT.w + 1 && ks > 2.6 * U; i++) { ks *= 0.95; kick.style.fontSize = ks + 'px'; }
+      if (kick.scrollWidth > CONTENT.w + 1) kick.style.whiteSpace = 'normal';
+    }
     const title = el('div', 'display t-title', box);
     const spans = kinetic(title, s.text || '');
-    const big = F.name === 'vertical' ? 12.5 : F.name === 'square' ? 11 : 10.5;
+    const big = (F.name === 'vertical' ? 12.5 : F.name === 'square' || F.name === 'portrait' ? 11 : 10.5) * (STYLE === 'kinetic' ? 1.35 : 1);
     const explicit = String(s.text || '').split('\n').length;
     fit(title, { max: (s.size || 1) * big * U, min: 4.5 * U, lines: s.lines || (explicit > 1 ? explicit : F.name === 'vertical' ? 4 : 3), width: CONTENT.w * (s.align === 'left' ? 0.92 : 1) });
     let sub;
@@ -351,7 +362,7 @@
     return (lt) => {
       const p = E.outExpo(prog(lt, 0.1, countEnd));
       num.textContent = fmt(from + (target - from) * p);
-      val.style.transform = `scale(${0.92 + 0.08 * E.outBack(prog(lt, 0, 0.6))})`;
+      val.style.transform = `scale(${0.96 + 0.04 * E.outExpo(prog(lt, 0, 0.8))})`;
       val.style.opacity = clamp(lt / 0.15);
       if (lab) fadeUp(lab, lt, countEnd, 0.5);
       if (src) fadeUp(src, lt, countEnd + 0.3, 0.5);
@@ -395,9 +406,10 @@
     const left = el('div', null, box);
     const right = el('div', null, box);
     right.style.position = 'relative';
-    if (land) { left.style.flex = '0 0 34%'; right.style.flex = '1'; }
+    // min-width 0: a long terminal line clips inside its window instead of pushing the row past the safe area
+    if (land) { left.style.flex = '0 0 36%'; right.style.flex = '1'; right.style.minWidth = '0'; left.style.minWidth = '0'; }
     if (!s.heading) left.style.display = 'none';
-    const h = heading(s, left, { size: land ? 6.4 : F.name === 'vertical' ? 7.6 : 6, width: land ? CONTENT.w * 0.34 : CONTENT.w, lines: land ? 4 : 2, subSize: land ? 2.5 : F.name === 'vertical' ? 3.2 : 2.5 });
+    const h = heading(s, left, { size: land ? 7.2 : F.name === 'vertical' ? 7.6 : 6.4, width: land ? CONTENT.w * 0.36 : CONTENT.w, lines: land ? 4 : 2, subSize: land ? 2.5 : F.name === 'vertical' ? 3.2 : 2.5 });
     return { box, left, right, h, land };
   }
 
@@ -417,7 +429,9 @@
     const fs = (s.fontSize || (F.name === 'landscape' ? (L.land ? 2.3 : 2.5) : F.name === 'vertical' ? 3.2 : 2.6)) * U;
     win.style.fontSize = fs + 'px';
     const rowH = fs * 1.45;
-    const visRows = s.rows || (F.name === 'vertical' ? 13 : F.name === 'square' ? 11 : L.land ? 13 : 12);
+    // Short output gets a window that fits it; long output scrolls inside the default height.
+    const needRows = (D.term[s.id] || []).reduce((a, c) => a + 1 + c.lines.length, 0) + (F.name === 'landscape' ? 1 : 2);
+    const visRows = s.rows || Math.max(5, Math.min(needRows, F.name === 'vertical' ? 13 : F.name === 'square' ? 11 : L.land ? 13 : 12));
     const screenH = visRows * rowH;
     screen.style.height = screenH + 4.4 * U + 'px';
     if (F.name !== 'landscape' || !L.land) win.classList.add('wrap');
@@ -772,7 +786,6 @@
   };
 
   S.outro = (s, host) => {
-    const glow = el('div', 'glow', host);
     const box = el('div', 'content center', host);
     const logoSrc = s.logo || B.logo;
     let mark;
@@ -805,12 +818,11 @@
     const mSpans = mark.classList.contains('wordmark') ? [...mark.querySelectorAll('.wi')] : [];
     return (lt) => {
       const p = E.outExpo(prog(lt, 0, 0.9));
-      glow.style.opacity = 0.9 * p;
-      glow.style.transform = `translate(-50%,-50%) scale(${0.7 + 0.3 * p + 0.04 * Math.sin(lt * 1.3)})`;
+      void p;
       if (mSpans.length) animWords(mSpans, lt, 0.05, { stagger: 0.07, style: 'rise' });
-      else { mark.style.opacity = clamp(lt / 0.2); mark.style.transform = `scale(${0.82 + 0.18 * E.outBack(prog(lt, 0, 0.7))})`; if (mark._wm) fadeUp(mark._wm, lt, 0.25, 0.6); }
+      else { mark.style.opacity = clamp(lt / 0.2); mark.style.transform = `scale(${0.94 + 0.06 * E.outExpo(prog(lt, 0, 0.8))})`; if (mark._wm) fadeUp(mark._wm, lt, 0.25, 0.6); }
       if (sub) fadeUp(sub, lt, 0.45, 0.6);
-      if (cta) { const q = E.outBack(prog(lt, 0.7, 1.25)); cta.style.opacity = clamp(prog(lt, 0.7, 0.85)); cta.style.transform = `translateY(${(1 - q) * 3 * U}px) scale(${0.9 + 0.1 * q})`; }
+      if (cta) { const q = E.outExpo(prog(lt, 0.7, 1.3)); cta.style.opacity = clamp(prog(lt, 0.7, 0.9)); cta.style.transform = `translateY(${(1 - q) * 2 * U}px)`; }
       if (handle) fadeUp(handle, lt, 1.0, 0.5);
       if (qr) fadeUp(qr, lt, 1.1, 0.5);
       box.style.transform = `scale(${1 + 0.015 * (lt / s.dur)})`;
@@ -863,6 +875,19 @@
     } else if (s.bg && typeof s.bg === 'string' && s.bg !== TL.look.bg) {
       bgUpd = buildBg(s.bg, sbg);
     }
+    // Kinetic style: text scenes alternate onto a solid accent field with inverted colours.
+    const flipIdx = TL.scenes.indexOf(s);
+    if (TL.look.flip && flipIdx % 2 === 1 && ['title', 'stat', 'quote', 'outro', 'features'].includes(s.type) && !s.bg) {
+      const onA = (la + 0.05) / 0.0535 >= 1.05 / (la + 0.05) ? '#0B0B0E' : '#FFFFFF';
+      sbg.style.background = c.accent;
+      node.style.setProperty('--fg', onA);
+      node.style.setProperty('--muted', `color-mix(in srgb, ${onA} 78%, ${c.accent})`);
+      const bgOk = (Math.max(lum(c.bg), la) + 0.05) / (Math.min(lum(c.bg), la) + 0.05) >= 3;
+      node.style.setProperty('--accent', bgOk ? c.bg : onA);
+      node.style.setProperty('--surface', `color-mix(in srgb, ${onA} 10%, ${c.accent})`);
+      node.style.setProperty('--on-accent', c.accent);
+      node.classList.add('inv');
+    }
     const build = S[s.type] || S.title;
     const upd = build(s, cam);
     node.style.display = 'none';
@@ -874,6 +899,14 @@
   const twin = (s) => (s.transition === 'cut' ? 0 : s.transition === 'flash' ? 0.2 : Math.min(0.6, Math.max(0.36, TL.beat * 0.75)));
   scenes.forEach((sc, i) => { if (i > 0) { const w = twin(sc.s); sc.tin = w; scenes[i - 1].tout = w; sc.tkind = sc.s.transition; if (w > 0) events.push({ type: sc.s.transition === 'flash' ? 'flash' : 'whoosh', t: sc.s.start - w / 2, scene: sc.s.id, dur: w, kind: sc.s.transition }); } });
   scenes.forEach((sc) => { sc.tin = sc.tin || 0; sc.tout = sc.tout || 0; });
+  // A scene that slides or fades in starts its entrances a few frames before the cut, so it
+  // arrives with its content already moving instead of as an empty frame. Text leading the
+  // voice by ~6 frames is normal editing; sounds tied to on-screen actions move with it.
+  scenes.forEach((sc) => { sc.lead = sc.tin > 0 ? Math.min(0.2, sc.tin / 2) : 0; });
+  const leadOf = (id) => scenes.find((x) => x.s.id === id)?.lead || 0;
+  const MUSIC_TIED = new Set(['impact', 'whoosh', 'flash']);
+  events.forEach((e) => { if (!MUSIC_TIED.has(e.type)) e.t = +(e.t - leadOf(e.scene)).toFixed(4); });
+  readables.forEach((r) => { const l = leadOf(r.scene); r.start -= l; r.end -= l; });
   // Readability windows exclude the outgoing transition
   readables.forEach((r) => { const sc = scenes.find((x) => x.s.id === r.scene); r.end = Math.min(r.end, sc.s.start + sc.s.dur - sc.tout / 2); });
 
@@ -934,18 +967,31 @@
       capWords = [];
       if (cue) {
         capBox = el('div', 'cap', capLayer);
-        cue.words.forEach((w) => { capWords.push(el('span', 'cw', capBox, w.text)); });
+        cue.words.forEach((w) => { capWords.push(el('span', 'cw', capBox, D.captions.style === 'single' ? w.text.replace(/[,.;:]+$/, '') : w.text)); });
       }
     }
     if (!cue) return;
+    const style = D.captions.style;
     const p = prog(t, cue.start, cue.start + 0.12);
     capBox.style.opacity = E.outCubic(p);
-    capBox.style.transform = `translateY(${(1 - E.outCubic(p)) * 0.8 * U}px) scale(${0.97 + 0.03 * E.outCubic(p)})`;
+    if (style !== 'single') capBox.style.transform = `translateY(${(1 - E.outCubic(p)) * 0.8 * U}px) scale(${0.97 + 0.03 * E.outCubic(p)})`;
+    let active = -1;
     cue.words.forEach((w, i) => {
       const on = t >= w.start && t < (cue.words[i + 1] ? cue.words[i + 1].start : cue.end);
-      capWords[i].classList.toggle('on', on && D.captions.style !== 'clean' ? true : on);
-      capWords[i].style.transform = '';
+      if (on) active = i;
+      capWords[i].classList.toggle('on', on);
+      capWords[i].classList.toggle('said', t >= w.start);
     });
+    if (style === 'single') {
+      // one word at a time; hold the last word until the cue ends
+      const idx = active >= 0 ? active : cue.words.findLastIndex((w) => t >= w.start);
+      capWords.forEach((cw, i) => { cw.style.display = i === idx ? '' : 'none'; });
+      const w = cue.words[Math.max(0, idx)];
+      const q = E.outBack(prog(t, w.start, w.start + 0.14));
+      capBox.style.transform = `scale(${0.8 + 0.2 * q})`;
+    } else if (style === 'box') {
+      capWords.forEach((cw, i) => { cw.style.transform = i === active ? `scale(${1 + 0.06 * E.outBack(prog(t, cue.words[i].start, cue.words[i].start + 0.12))})` : ''; });
+    }
   }
   // register caption readables for checks
   if (capOn) cues.forEach((q) => readables.push({ caption: true, start: q.start, end: q.end, text: q.words.map((w) => w.text).join(' '), scene: null }));
@@ -976,7 +1022,7 @@
       if (!vis) continue;
       const lt = t - st;
       if (sc.bgUpd) sc.bgUpd(lt, sc.s.dur);
-      sc.upd(Math.max(0, lt));
+      sc.upd(Math.max(0, lt + sc.lead));
       applyTransition(sc, t);
     }
     globalFx(t);
@@ -1008,7 +1054,9 @@
       const cs = getComputedStyle(node);
       const colors = new Set();
       let minFs = Infinity, minW = 400;
-      const walk = (n) => { if ([...n.childNodes].some((k) => k.nodeType === 3 && k.textContent.trim())) { const st = getComputedStyle(n); colors.add(st.color); const fz = parseFloat(st.fontSize); if (fz < minFs) { minFs = fz; minW = +st.fontWeight || 400; } } for (const k of n.children) walk(k); };
+      // Text sitting on its own solid fill (a subtitle word box, a CTA pill) is judged against that fill, not the scene.
+      const solidBg = (n) => { for (let e = n; e && e !== node.parentElement; e = e.parentElement) { const m = getComputedStyle(e).backgroundColor.match(/rgba?\(([^)]+)\)/); if (m) { const p = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); if ((p[3] ?? 1) > 0.9) return getComputedStyle(e).backgroundColor; } } return null; };
+      const walk = (n) => { if ([...n.childNodes].some((k) => k.nodeType === 3 && k.textContent.trim())) { const st = getComputedStyle(n); const sb = solidBg(n); colors.add(sb ? `${st.color}|${sb}` : st.color); const fz = parseFloat(st.fontSize); if (fz < minFs) { minFs = fz; minW = +st.fontWeight || 400; } } for (const k of n.children) walk(k); };
       walk(node);
       out.push({ i, scene: r.scene, caption: !!r.caption, text: r.text, x: b.left, y: b.top, w: b.width, h: b.height, overflowX: node.scrollWidth > node.clientWidth + 2 && cs.overflow !== 'visible', fontSize: Number.isFinite(minFs) ? minFs : parseFloat(cs.fontSize), weight: Number.isFinite(minFs) ? minW : +cs.fontWeight || 400, color: cs.color, colors: [...colors], visible: cs.visibility !== 'hidden' && +cs.opacity > 0.05 && visFrac > 0.5 });
     });

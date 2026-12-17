@@ -1,26 +1,41 @@
 import path from 'node:path';
 import fs from 'node:fs';
-import { readJSON, FlexitError, words, exists } from './util.js';
+import { readJSON, FlexitError, words, exists, MEDIA_EXT } from './util.js';
+import { isInside, projectRoot, LIMITS } from './safety.js';
+import { stockStatus } from './stock.js';
 
 export const FORMATS = {
   landscape: { w: 1920, h: 1080, label: '16:9', platforms: 'X, LinkedIn, YouTube, Product Hunt' },
   vertical: { w: 1080, h: 1920, label: '9:16', platforms: 'Reels, TikTok, Shorts, Stories' },
   square: { w: 1080, h: 1080, label: '1:1', platforms: 'LinkedIn feed, Instagram feed, X' },
+  portrait: { w: 1080, h: 1350, label: '4:5', platforms: 'Instagram feed, LinkedIn feed, Facebook feed' },
 };
+export const FORMAT_ALIASES = { '16:9': 'landscape', '9:16': 'vertical', '1:1': 'square', '4:5': 'portrait', reels: 'vertical', tiktok: 'vertical', shorts: 'vertical', stories: 'vertical', youtube: 'landscape', feed: 'portrait' };
+
+/** Design styles: how the video looks. Independent of tone (how it moves and sounds). */
+export const STYLES = {
+  studio: { bg: 'aura', grain: 0.03, caption: 'pop', label: 'Dark, studio-lit, polished product film' },
+  minimal: { bg: 'solid', grain: 0, caption: 'clean', transition: 'fade', display: 'Inter', label: 'Quiet, lots of space, thin lines, no effects' },
+  editorial: { bg: 'solid', grain: 0.03, caption: 'clean', transition: 'fade', display: 'Instrument Serif', label: 'Magazine serif headlines, rules, left-aligned' },
+  kinetic: { bg: 'solid', grain: 0, caption: 'box', transition: 'cut', display: 'Archivo Black', flip: true, label: 'Huge type that fills the frame, color-block scene flips' },
+  brutal: { bg: 'grid', grain: 0, caption: 'box', transition: 'cut', display: 'Archivo Black', label: 'Neo-brutalist: thick borders, hard shadows, flat color' },
+  terminal: { bg: 'solid', grain: 0.04, caption: 'karaoke', transition: 'cut', display: 'JetBrains Mono', body: 'JetBrains Mono', scanlines: true, label: 'Retro CRT: mono type, scanlines, phosphor glow' },
+};
+export const CAPTION_STYLES = { box: 'Spoken word in a solid accent box (CapCut style)', karaoke: 'Words light up as they are said', single: 'One big word at a time', pop: 'Dark pill, spoken word in accent', clean: 'Plain white with shadow', loud: 'Heavy uppercase with outline' };
 
 export const SCENE_TYPES = ['title', 'terminal', 'screen', 'flow', 'features', 'stat', 'code', 'footage', 'quote', 'outro', 'html'];
 export const TRANSITIONS = ['cut', 'fade', 'push', 'wipe', 'zoom', 'flash', 'rise'];
 
 /** Tone presets: defaults for look, motion, music and captions. Freeform tone text still flows to the agent. */
 export const TONES = {
-  default: { mood: 'uplifting', bpm: 118, display: 'Space Grotesk', body: 'Inter', transition: 'push', bg: 'aura', grain: 0.05, caption: 'pop', voice: 'am_michael', speed: 1.05 },
+  default: { mood: 'uplifting', bpm: 118, display: 'Space Grotesk', body: 'Inter', transition: 'push', bg: 'aura', grain: 0.03, caption: 'pop', voice: 'af_heart', speed: 1.08 },
   polished: { mood: 'corporate', bpm: 104, display: 'Instrument Serif', body: 'Inter', transition: 'fade', bg: 'solid', grain: 0.03, caption: 'clean', voice: 'af_heart', speed: 1.0 },
-  'yc-parody': { mood: 'corporate', bpm: 110, display: 'Inter', body: 'Inter', transition: 'cut', bg: 'solid', grain: 0.02, caption: 'clean', voice: 'am_adam', speed: 0.98 },
-  chaotic: { mood: 'energetic', bpm: 132, display: 'Archivo Black', body: 'Inter', transition: 'flash', bg: 'grid', grain: 0.09, caption: 'loud', voice: 'am_puck', speed: 1.15 },
-  deadpan: { mood: 'minimal', bpm: 92, display: 'Inter', body: 'Inter', transition: 'fade', bg: 'solid', grain: 0.02, caption: 'clean', voice: 'bm_george', speed: 0.95 },
-  cinematic: { mood: 'cinematic', bpm: 96, display: 'Bebas Neue', body: 'Inter', transition: 'zoom', bg: 'spot', grain: 0.07, caption: 'clean', voice: 'am_onyx', speed: 0.95 },
-  'app-store': { mood: 'corporate', bpm: 112, display: 'Inter', body: 'Inter', transition: 'push', bg: 'solid', grain: 0.0, caption: 'pop', voice: 'af_bella', speed: 1.05 },
-  chill: { mood: 'chill', bpm: 88, display: 'Space Grotesk', body: 'Inter', transition: 'fade', bg: 'aura', grain: 0.05, caption: 'clean', voice: 'af_heart', speed: 1.0 },
+  'yc-parody': { mood: 'corporate', bpm: 110, display: 'Inter', body: 'Inter', transition: 'cut', bg: 'solid', grain: 0.02, caption: 'clean', voice: 'af_heart', speed: 0.98 },
+  chaotic: { mood: 'energetic', bpm: 132, display: 'Archivo Black', body: 'Inter', transition: 'flash', bg: 'grid', grain: 0.09, caption: 'loud', voice: 'af_heart', speed: 1.12 },
+  deadpan: { mood: 'minimal', bpm: 92, display: 'Inter', body: 'Inter', transition: 'fade', bg: 'solid', grain: 0.02, caption: 'clean', voice: 'af_heart', speed: 0.95 },
+  cinematic: { mood: 'cinematic', bpm: 96, display: 'Bebas Neue', body: 'Inter', transition: 'zoom', bg: 'spot', grain: 0.05, caption: 'clean', voice: 'af_heart', speed: 0.98 },
+  'app-store': { mood: 'corporate', bpm: 112, display: 'Inter', body: 'Inter', transition: 'push', bg: 'solid', grain: 0.0, caption: 'pop', voice: 'af_heart', speed: 1.08 },
+  chill: { mood: 'chill', bpm: 88, display: 'Space Grotesk', body: 'Inter', transition: 'fade', bg: 'aura', grain: 0.03, caption: 'clean', voice: 'af_heart', speed: 1.0 },
 };
 
 export const DEFAULT_COLORS = { bg: '#0C0B10', fg: '#F6F3EC', accent: '#FF5B1F', accent2: '#B8F35A', muted: '#9A96A6', surface: '#17151D' };
@@ -45,14 +60,41 @@ export function loadTimeline(file, overrides = {}) {
   const raw = readJSON(file);
   const base = path.dirname(path.resolve(file));
   const cfg = loadConfig(base);
-  return normalise(raw, { base, config: cfg.data, configFile: cfg.file, ...overrides });
+  const briefFile = path.join(base, 'brief.json');
+  const brief = exists(briefFile) ? readJSON(briefFile) : null;
+  return normalise(raw, { base, config: cfg.data, configFile: cfg.file, brief, ...overrides });
 }
 
-export function normalise(raw, { base, config = {}, configFile = null, formats, voice, music, captions, draft } = {}) {
+export function normalise(raw, { base, config = {}, configFile = null, brief = null, formats, voice, music, captions, draft } = {}) {
   const errors = [], warnings = [];
   const tl = structuredClone(raw);
   tl.base = base;
   tl.configFile = configFile;
+  // The brief (answers about this video) fills anything the timeline leaves unset.
+  const B = brief || {};
+  tl.brief = brief;
+  // Every file a timeline names must exist and stay inside the project (no ../, absolute paths or symlinks out).
+  const root = projectRoot(base, configFile);
+  tl.root = root;
+  const checkFile = (label, ref) => {
+    if (typeof ref !== 'string' || !ref || ref.startsWith('<')) return;
+    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(ref)) { errors.push(`${label}: "${ref}" must be a local file, not a URL`); return; }
+    const p = path.resolve(base, ref);
+    if (!exists(p)) { errors.push(`${label}: file not found ${ref}`); return; }
+    if (!isInside(root, p)) { errors.push(`${label}: ${ref} is outside the project folder (${root}); copy it into the project first`); return; }
+    const st = stockStatus(p);
+    if (st && B.stock === 'never') errors.push(`${label}: ${ref} is stock footage, and the brief says no stock footage`);
+    else if (st && !st.approved) errors.push(`${label}: stock clip ${ref} was never approved. Show it to the person; if they want it, run \`flexit stock approve ${path.relative(process.cwd(), p)}\``);
+  };
+  if (!tl.tone && B.tone) tl.tone = B.tone;
+  if (!tl.formats && B.formats) tl.formats = B.formats;
+  tl.look = { ...(B.style ? { style: B.style } : {}), ...(tl.look || {}) };
+  if (B.subtitles) tl.captions = { enabled: B.subtitles.enabled, style: B.subtitles.style, ...(tl.captions || {}) };
+  if (B.voice) tl.audio = { ...(tl.audio || {}), voice: { enabled: B.voice.enabled, ...(B.voice.voice ? { voice: B.voice.voice } : {}), ...((tl.audio || {}).voice || {}) } };
+  if (B.music) tl.audio = { ...(tl.audio || {}), music: { ...(B.music.enabled === false ? { enabled: false } : {}), ...(B.music.mood ? { mood: B.music.mood } : {}), ...((tl.audio || {}).music || {}) } };
+  const styleName = tl.look.style || config.look?.style || config.style || 'studio';
+  if (!STYLES[styleName]) errors.push(`unknown style "${styleName}" (${Object.keys(STYLES).join(', ')})`);
+  const style = STYLES[styleName] || STYLES.studio;
   const toneName = (tl.tone || config.tone || 'default');
   const tone = TONES[toneName] || TONES.default;
   if (!TONES[toneName]) tl.toneDirection = toneName; // freeform direction kept for the record
@@ -66,17 +108,20 @@ export function normalise(raw, { base, config = {}, configFile = null, formats, 
   brand.colors = { ...DEFAULT_COLORS, ...(config.colors || {}), ...(brand.colors || {}) };
   for (const [k, v] of Object.entries(brand.colors)) if (!HEX.test(v)) errors.push(`brand color ${k} must be hex (#RRGGBB), got ${v}`);
   brand.fonts = {
-    display: tone.display, body: tone.body, mono: 'JetBrains Mono',
+    display: style.display || tone.display, body: style.body || tone.body, mono: 'JetBrains Mono',
     ...(config.fonts || {}), ...(brand.fonts || {}),
   };
+  // A style that defines its own type wins over brand fonts unless the timeline pins them.
+  if (style.display && !tl.brand?.fonts?.display && styleName !== 'studio') brand.fonts.display = style.display;
+  if (style.body && !tl.brand?.fonts?.body) brand.fonts.body = style.body;
   for (const k of ['logo', 'url', 'handle', 'tagline', 'install']) brand[k] = brand[k] ?? config[k] ?? null;
   tl.brand = brand;
 
   // Formats
   let fmts = formats || tl.formats || config.formats || ['landscape', 'vertical', 'square'];
   if (typeof fmts === 'string') fmts = fmts.split(',').map((s) => s.trim());
-  fmts = fmts.map((f) => ({ '16:9': 'landscape', '9:16': 'vertical', '1:1': 'square' }[f] || f));
-  for (const f of fmts) if (!FORMATS[f]) errors.push(`unknown format "${f}" (landscape, vertical, square)`);
+  fmts = fmts.map((f) => FORMAT_ALIASES[String(f).toLowerCase()] || f);
+  for (const f of fmts) if (!FORMATS[f]) errors.push(`unknown format "${f}" (landscape 16:9, vertical 9:16, square 1:1, portrait 4:5)`);
   tl.formats = [...new Set(fmts)];
   tl.draft = !!draft;
 
@@ -91,6 +136,7 @@ export function normalise(raw, { base, config = {}, configFile = null, formats, 
       speed: vcfg.speed || tone.speed,
       model: vcfg.model || null,
       instructions: vcfg.instructions || null,
+      quality: vcfg.quality || 'high',
       toneVoice: tone.voice,
     },
     music: {
@@ -110,9 +156,11 @@ export function normalise(raw, { base, config = {}, configFile = null, formats, 
   tl.captions = {
     enabled: captions ?? (tl.captions?.enabled ?? config.captions?.enabled ?? true),
     burn: tl.captions?.burn ?? config.captions?.burn ?? true,
-    style: tl.captions?.style || config.captions?.style || tone.caption,
+    style: tl.captions?.style || config.captions?.style || (styleName !== 'studio' ? style.caption : tone.caption),
   };
-  tl.look = { bg: tone.bg, grain: tone.grain, transition: tone.transition, ...(config.look || {}), ...(tl.look || {}) };
+  if (!CAPTION_STYLES[tl.captions.style]) errors.push(`unknown subtitle style "${tl.captions.style}" (${Object.keys(CAPTION_STYLES).join(', ')})`);
+  const styleLook = styleName !== 'studio' ? { bg: style.bg, grain: style.grain, ...(style.transition ? { transition: style.transition } : {}) } : {};
+  tl.look = { bg: tone.bg, grain: tone.grain, transition: tone.transition, ...styleLook, ...(config.look || {}), ...(tl.look || {}), style: styleName, flip: !!style.flip, scanlines: !!style.scanlines };
 
   // Scenes
   if (!Array.isArray(tl.scenes) || tl.scenes.length === 0) errors.push('timeline needs a non-empty "scenes" array');
@@ -126,21 +174,30 @@ export function normalise(raw, { base, config = {}, configFile = null, formats, 
     if (i > 0 && !s.transition) s.transition = tl.look.transition;
     if (i === 0) s.transition = 'cut';
     if (s.beats == null && s.duration == null) s.beats = 4;
-    for (const key of ['image', 'src', 'cast', 'logo', 'html', 'css']) {
-      if (typeof s[key] === 'string' && /\.(png|jpe?g|webp|gif|svg|mp4|webm|mov|json|cast|html|css)$/i.test(s[key])) {
-        const p = path.resolve(base, s[key]);
-        if (!exists(p)) errors.push(`scene ${s.id}: file not found ${s[key]}`);
-      }
-    }
-    if (s.type === 'flow') {
-      if (!Array.isArray(s.steps) || !s.steps.length) errors.push(`scene ${s.id}: flow needs "steps"`);
-      else s.steps.forEach((st, j) => { if (st.image && !exists(path.resolve(base, st.image))) errors.push(`scene ${s.id} step ${j + 1}: file not found ${st.image}`); });
-    }
+    for (const [label, ref] of fileRefs(s)) checkFile(`scene ${s.id}${label}`, ref);
+    if (s.type === 'flow' && (!Array.isArray(s.steps) || !s.steps.length)) errors.push(`scene ${s.id}: flow needs "steps"`);
+    if (s.beats != null && (!(s.beats > 0) || s.beats > LIMITS.beatsPerScene)) errors.push(`scene ${s.id}: beats must be between 1 and ${LIMITS.beatsPerScene}`);
+    if (s.duration != null && (!(s.duration > 0) || s.duration > LIMITS.durationSec)) errors.push(`scene ${s.id}: duration must be between 0 and ${LIMITS.durationSec} seconds`);
+    if (s.vo && words(s.vo).length > LIMITS.voWords) errors.push(`scene ${s.id}: voiceover line is over ${LIMITS.voWords} words`);
+    if (JSON.stringify(s).length > 200000) errors.push(`scene ${s.id}: scene data is too large`);
+    if (Array.isArray(s.steps) && s.steps.length > LIMITS.steps) errors.push(`scene ${s.id}: at most ${LIMITS.steps} steps`);
+    if (Array.isArray(s.items) && s.items.length > LIMITS.items) errors.push(`scene ${s.id}: at most ${LIMITS.items} items`);
+    if (typeof s.code === 'string' && s.code.split('\n').length > LIMITS.codeLines) errors.push(`scene ${s.id}: code is over ${LIMITS.codeLines} lines`);
     if (s.type === 'stat' && s.value == null) errors.push(`scene ${s.id}: stat needs "value"`);
     if (s.type === 'features' && !Array.isArray(s.items)) errors.push(`scene ${s.id}: features needs "items"`);
     if (s.vo && words(s.vo).length > 40) warnings.push(`scene ${s.id}: voiceover line is ${words(s.vo).length} words; keep lines short (under 25 words)`);
   });
-  if (tl.brand.logo && !/^</.test(tl.brand.logo) && !exists(path.resolve(base, tl.brand.logo))) errors.push(`brand logo not found: ${tl.brand.logo}`);
+  if (tl.brand.logo && !/^</.test(tl.brand.logo)) checkFile('brand logo', tl.brand.logo);
+  if (tl.audio.music.file) {
+    checkFile('music', tl.audio.music.file);
+    if (!MEDIA_EXT.audio.test(tl.audio.music.file)) errors.push(`music: ${tl.audio.music.file} must be an audio file (mp3, wav, m4a, aac, ogg, opus or flac)`);
+  }
+  for (const role of ['display', 'body', 'mono']) {
+    const f = tl.brand.fonts[role];
+    const srcs = f && typeof f === 'object' && f.src ? (Array.isArray(f.src) ? f.src.map((x) => x.src) : [f.src]) : [];
+    for (const s of srcs) checkFile(`${role} font`, s);
+  }
+  if ((tl.scenes || []).length > LIMITS.scenes) errors.push(`at most ${LIMITS.scenes} scenes`);
   return { tl, errors, warnings };
 }
 
@@ -169,6 +226,7 @@ export function resolveTiming(tl, voDur = {}) {
     t += s.dur;
   }
   tl.duration = +t.toFixed(4);
+  if (tl.duration > LIMITS.durationSec) throw new FlexitError(`The video would be ${Math.round(tl.duration)} s long; the limit is ${LIMITS.durationSec} s.`);
   tl.frames = Math.round(tl.duration * tl.fps);
   tl.beat = beat;
   return notes;
@@ -204,4 +262,21 @@ export function readMaybe(base, p) {
   if (!p) return null;
   const f = path.resolve(base, p);
   return exists(f) ? fs.readFileSync(f, 'utf8') : null;
+}
+
+/** Every local file a scene refers to, as [label, path] pairs (per-format objects included). */
+export function fileRefs(s) {
+  const out = [];
+  const add = (label, v) => {
+    if (!v) return;
+    if (typeof v === 'string') { if (/\.[a-z0-9]{2,5}$/i.test(v) || v.includes('/')) out.push([label, v]); return; }
+    if (typeof v === 'object' && !Array.isArray(v)) { if (v.id) add(label, v.id); for (const k of ['landscape', 'vertical', 'square', 'portrait']) add(`${label} (${k})`, v[k]); }
+  };
+  add('', s.image); add('', s.src); add('', s.logo); add('', s.cast);
+  if (typeof s.html === 'string' && /\.html?$/i.test(s.html)) add('', s.html);
+  if (typeof s.css === 'string' && /\.css$/i.test(s.css)) add('', s.css);
+  if (s.bg && typeof s.bg === 'object') { add(' background', s.bg.footage); add(' background', s.bg.image); }
+  (s.steps || []).forEach((st, j) => add(` step ${j + 1}`, st && st.image));
+  (s.commands || []).forEach((c, j) => add(` command ${j + 1}`, c && c.cast));
+  return out;
 }

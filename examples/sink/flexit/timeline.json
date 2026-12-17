@@ -12,7 +12,7 @@
       "type": "footage",
       "beats": 6,
       "src": "stock/broll.mp4",
-      "text": "What's for *dinner*?",
+      "text": "What's for ==dinner==?",
       "sub": "You already have the answer in your fridge."
     },
     {

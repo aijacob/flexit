@@ -77,13 +77,57 @@ test('word timing: phrases align to pauses', () => {
   assert.ok(w[2].start >= 0.9);
 });
 
+test('voice: catches lines that echo once pronounced', async () => {
+  const { spokenRepeats } = await import('../src/audio/voice.js');
+  assert.deepEqual(spokenRepeats('FlexIt. Now flex it.', { FlexIt: 'Flex it' }), ['flex it']);
+  assert.deepEqual(spokenRepeats('FlexIt. Free, open source, one command away.', { FlexIt: 'Flex it' }), []);
+});
+
 test('kit: platform limits and generic copy', () => {
-  const issues = lintKit({ x: 'x'.repeat(300), producthunt: { tagline: 'We are excited to share our seamless tool for everyone today' }, showhn: { title: 'My tool' } });
-  assert.ok(issues.some((i) => /X is 300\/280/.test(i.msg)));
+  const issues = lintKit({ x: 'x'.repeat(300), producthunt: { tagline: 'We are excited to share our seamless tool for everyone today' }, showhn: { title: 'My tool', text: 'hi' } });
+  assert.ok(issues.some((i) => /X: 300\/280/.test(i.msg)));
   assert.ok(issues.some((i) => /must start with "Show HN/.test(i.msg)));
   assert.ok(issues.some((i) => /excited to share/.test(i.msg)));
-  const ok = lintKit({ x: 'Short and clear. https://example.com/' + 'a'.repeat(400) });
+  const ok = lintKit({ x: { text: 'Short and clear.', reply: 'https://example.com/' + 'a'.repeat(400) } });
   assert.ok(!ok.some((i) => i.key === 'x' && i.level === 'error'));
+});
+
+test('playbooks: hashtag caps, link placement, keywords', () => {
+  const ig = lintKit({ keywords: ['launch video'], instagram: { text: 'My new tool https://x.dev', hashtags: ['#a', '#b', '#c', '#d', '#e', '#fyp'] } }, { firstSeconds: 'You shipped it' });
+  assert.ok(ig.some((i) => i.level === 'error' && /6 hashtags/.test(i.msg)));
+  assert.ok(ig.some((i) => /#fyp/.test(i.msg)));
+  assert.ok(ig.some((i) => /link in bio/.test(i.msg)));
+  assert.ok(ig.some((i) => /search phrase "launch video"/.test(i.msg)));
+  assert.ok(ig.some((i) => /first 3 seconds/.test(i.msg)));
+  const li = lintKit({ linkedin: 'Read more at https://x.dev' });
+  assert.ok(li.some((i) => /firstComment/.test(i.msg)));
+  const xx = lintKit({ x: 'New thing https://x.dev' });
+  assert.ok(xx.some((i) => /reply/.test(i.msg)));
+  const th = lintKit({ threads: 'one #two #three' });
+  assert.ok(th.some((i) => i.level === 'error' && /Threads/.test(i.msg)));
+});
+
+test('brief: platforms pick formats and defaults', async () => {
+  const { resolveBrief } = await import('../src/brief.js');
+  const b = resolveBrief({ purpose: 'ad', platforms: ['reels', 'youtube', 'linkedin'], style: 'kinetic' });
+  assert.deepEqual(b.formats, ['vertical', 'landscape', 'portrait']);
+  assert.equal(b.subtitles.style, 'box');
+  assert.equal(b.tone, 'chaotic');
+  assert.deepEqual(b.kitPlatforms, ['instagram', 'youtube', 'linkedin']);
+  assert.equal(b.voice.voice, 'af_heart');
+  assert.equal(resolveBrief({ voice: 'male-deep' }).voice.voice, 'am_fenrir');
+  const { VOICE_GRADES, RECOMMENDED_VOICES } = await import('../src/audio/voice.js');
+  for (const [v] of RECOMMENDED_VOICES) assert.match(VOICE_GRADES[v], /^[ABC]/);
+  const n = resolveBrief({ platforms: 'x', subtitles: 'off', voice: 'none' });
+  assert.equal(n.subtitles.enabled, false);
+  assert.equal(n.voice.enabled, false);
+  const { normalise } = await import('../src/timeline.js');
+  const { tl, errors } = normalise({ scenes: [{ type: 'title', text: 'x' }] }, { base: tmp, brief: b });
+  assert.deepEqual(errors, []);
+  assert.deepEqual(tl.formats, ['vertical', 'landscape', 'portrait']);
+  assert.equal(tl.look.style, 'kinetic');
+  assert.equal(tl.captions.style, 'box');
+  assert.equal(tl.brand.fonts.display, 'Archivo Black');
 });
 
 test('audio: score and sfx are deterministic and the right length', () => {

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { log, c, FlexitError, ffmpegBin, writeJSON, readJSON, exists, setQuiet, pkgRoot, cacheRoot } from './util.js';
+import { log, c, FlexitError, ffmpegBin, writeJSON, readJSON, exists, setQuiet, pkgRoot, cacheRoot, mkdirp } from './util.js';
 import { exampleTimeline, loadTimeline, TONES, SCENE_TYPES, TRANSITIONS, FORMATS } from './timeline.js';
 import { MOODS } from './audio/music.js';
 
@@ -10,22 +10,30 @@ ${c.bold('flexit')} ${c.dim('· you shipped it, now flex it')}
 
 ${c.bold('Usage')}
   flexit init [dir]                     Start a flexit/ folder with a config and a timeline
+  flexit brief                          Answer what the video is for, where it plays, style,
+                                        subtitles and post captions (--json lists the questions,
+                                        --set key=value ... answers without prompts)
   flexit render [timeline.json]         Render every format, captions, README GIF, checks
   flexit preview [timeline.json]        Stills of every scene and cut (fast, for review)
   flexit check [timeline.json]          Run the quality gates without rendering video
   flexit voice [timeline.json]          Generate the voiceover only and print its timing
+  flexit voices [--say "line"]          Sample the best voices so you can pick one by ear
   flexit music [timeline.json]          Write the score alone to music.wav
   flexit term record -o demo.cast -- <command>   Run a command and record its output
   flexit shoot <url|file> [-o dir]      Screenshot a site (or a click-through with --steps)
-  flexit stock search <query>           Search Pexels/Pixabay footage (--photo for photos)
-  flexit stock get <pexels:ID> [--as name]  Download a clip or photo with its credit
+  flexit stock search <query>           Search Pexels/Pixabay footage (--photo for photos,
+                                        --sheet writes numbered previews to pick from)
+  flexit stock get <pexels:ID> [--as name]  Show the clip, ask, then download it with its credit
+                                        (--approved: the user already said yes to this clip)
+  flexit stock approve <file...>        Approve stock files already in the folder
   flexit stock add <file> --credit "..."    Register your own footage
-  flexit kit [dir]                      Check kit.json copy and write launch-kit.md
+  flexit kit [dir]                      Check kit.json post copy and write launch-kit.md
+  flexit kit --guide [x,linkedin,...]   What works on each platform now (hooks, hashtags, links)
   flexit doctor                         Check ffmpeg, browser, voice engine and keys
   flexit schema                         Print scene types, tones, moods and transitions
 
 ${c.bold('Render options')}
-  --formats landscape,vertical,square   Pick formats (16:9, 9:16, 1:1)
+  --formats landscape,vertical,square,portrait   Pick formats (16:9, 9:16, 1:1, 4:5)
   --draft                               Half resolution, fast encode
   --no-voice  --no-music  --no-captions --no-gif
   --out <dir>   --workers <n>   --name <file prefix>   --stems
@@ -34,6 +42,9 @@ ${c.bold('Keys')} (all optional)
   ELEVENLABS_API_KEY / OPENAI_API_KEY   Cloud voices (Kokoro runs locally without a key)
   PEXELS_API_KEY / PIXABAY_API_KEY      Stock footage search
 `;
+
+// Flags that never take a value, so `--draft timeline.json` keeps the file as a positional.
+const BOOL = new Set(['approved', 'dark', 'draft', 'full', 'mobile', 'quick', 'stems', 'photo', 'fast', 'example', 'guide', 'json', 'list', 'quiet', 'help', 'sheet', 'yes']);
 
 function parse(argv) {
   const args = { _: [] };
@@ -44,7 +55,7 @@ function parse(argv) {
     if (a.startsWith('--')) {
       const [k, v] = a.slice(2).split('=');
       if (v != null) args[k] = v;
-      else if (argv[i + 1] && !argv[i + 1].startsWith('-')) args[k] = argv[++i];
+      else if (!BOOL.has(k) && argv[i + 1] && !argv[i + 1].startsWith('-')) args[k] = argv[++i];
       else args[k] = true;
       continue;
     }
@@ -119,10 +130,26 @@ export async function main(argv) {
   const common = { formats: a.formats, voice: a.voice === false ? false : undefined, music: a.music === false ? false : undefined, captions: a.captions === false ? false : undefined, draft: !!a.draft, out: a.out, autofit: a.autofit };
 
   switch (cmd) {
-    case 'init': init(a._[1]); return 0;
+    case 'init': {
+      init(a._[1]);
+      if (process.stdin.isTTY && a.brief !== false) {
+        const { runBrief } = await import('./brief.js');
+        await runBrief(path.resolve(a._[1] || 'flexit'), { quick: true });
+      }
+      return 0;
+    }
+    case 'brief': {
+      const { runBrief, QUESTIONS, parseSet } = await import('./brief.js');
+      if (a.json) { console.log(JSON.stringify(QUESTIONS, null, 2)); return 0; }
+      const dir = path.resolve(a.dir || 'flexit');
+      const set = parseSet([...(a._.slice(1)), ...(a.set && a.set !== true ? [a.set] : [])].filter((x) => x.includes('=')));
+      await runBrief(dir, { set, quick: !!a.quick });
+      return 0;
+    }
     case 'doctor': return (await doctor()) ? 0 : 1;
     case 'schema': {
-      console.log(JSON.stringify({ sceneTypes: SCENE_TYPES, transitions: TRANSITIONS, tones: Object.keys(TONES), moods: Object.keys(MOODS), formats: Object.fromEntries(Object.entries(FORMATS).map(([k, v]) => [k, `${v.w}x${v.h} ${v.label}`])) }, null, 2));
+      const { STYLES, CAPTION_STYLES } = await import('./timeline.js');
+      console.log(JSON.stringify({ sceneTypes: SCENE_TYPES, transitions: TRANSITIONS, styles: Object.fromEntries(Object.entries(STYLES).map(([k, v]) => [k, v.label])), subtitleStyles: CAPTION_STYLES, tones: Object.keys(TONES), moods: Object.keys(MOODS), formats: Object.fromEntries(Object.entries(FORMATS).map(([k, v]) => [k, `${v.w}x${v.h} ${v.label}: ${v.platforms}`])) }, null, 2));
       return 0;
     }
     case 'render': {
@@ -154,6 +181,24 @@ export async function main(argv) {
       const P = await plan(findTimeline(a._[1]), common);
       for (const s of P.tl.scenes) console.log(`${s.id.padEnd(12)} ${s.start.toFixed(2).padStart(6)}s +${s.dur.toFixed(2)}s  ${s.vo ? c.dim(s.vo) : ''}`);
       console.log(c.dim(`total ${P.tl.duration.toFixed(2)}s, ${P.cues.length} subtitle cues`));
+      return 0;
+    }
+    case 'voices': {
+      const { speakLine, RECOMMENDED_VOICES, VOICE_GRADES, pickProvider } = await import('./audio/voice.js');
+      const { ffmpeg, mkdirp, cacheRoot } = await import('./util.js');
+      const { loadConfig } = await import('./timeline.js');
+      const cfg = loadConfig(process.cwd()).data;
+      const line = typeof a.say === 'string' ? a.say : `${cfg.name || 'This'}${cfg.tagline ? `. ${cfg.tagline}` : ' is out today. One command, and you are done.'}`;
+      const provider = await pickProvider(a.provider || 'kokoro');
+      const out = mkdirp(path.resolve(a.out || 'flexit/voices'));
+      const list = typeof a.voices === 'string' ? a.voices.split(',').map((v) => [v, '']) : RECOMMENDED_VOICES;
+      for (const [v, label] of list) {
+        const clip = await speakLine(line, { provider, voice: v, speed: a.speed ? +a.speed : 1.08, quality: a.fast ? 'fast' : 'high', pronounce: cfg.pronounce || {} }, cacheRoot());
+        const f = path.join(out, `${v}.mp3`);
+        await ffmpeg(['-y', '-i', clip.file, '-c:a', 'libmp3lame', '-q:a', '3', f]);
+        console.log(`${c.bold(v.padEnd(12))} ${(VOICE_GRADES[v] || '').padEnd(3)} ${label.padEnd(34)} ${c.dim(path.relative(process.cwd(), f))}`);
+      }
+      log.ok(`Listen, then set "voice" in flexit.config.json (or answer the brief). Grades are Kokoro's own.`);
       return 0;
     }
     case 'music': {
@@ -191,18 +236,32 @@ export async function main(argv) {
         const q = a._.slice(2).join(' ');
         if (!q) throw new FlexitError('Usage: flexit stock search <query> [--photo] [--orientation landscape|portrait|square] [--provider pexels|pixabay]');
         const res = await stock.search(q, { type: a.photo ? 'photo' : 'video', provider: a.provider || stock.defaultProvider(), orientation: a.orientation, limit: a.limit ? +a.limit : 8, minDuration: a['min-duration'] ? +a['min-duration'] : 0 });
+        if (stock.stockPolicy(dir) === 'never') log.warn('the brief says no stock footage for this video; searching only');
+        if (a.sheet) {
+          const out = typeof a.sheet === 'string' ? a.sheet : path.join(dir, `previews-${q.replace(/[^\w]+/g, '-').slice(0, 40)}.jpg`);
+          mkdirp(path.dirname(out));
+          await stock.contactSheet(res, out);
+          log.ok(`${out} ${c.dim('(numbered previews: show these to the person and ask which, if any, to use)')}`);
+        }
         if (a.json) { console.log(JSON.stringify(res, null, 2)); return 0; }
-        for (const r of res) console.log(`${c.bold(r.id.padEnd(18))} ${String(r.width + '×' + r.height).padEnd(11)} ${r.duration ? (r.duration + 's').padEnd(5) : '     '} ${c.dim(`${r.author} · ${r.page}`)}`);
+        res.forEach((r, i) => console.log(`${c.dim(String(i + 1).padStart(2))} ${c.bold(r.id.padEnd(18))} ${String(r.width + '×' + r.height).padEnd(11)} ${r.duration ? (r.duration + 's').padEnd(5) : '     '} ${c.dim(`${r.author} · ${r.page}`)}`));
         if (!res.length) log.warn('nothing found; try a broader query');
         return 0;
       }
-      if (sub === 'get') { await stock.get(a._[2], { dir, as: a.as, type: a.photo ? 'photo' : 'video' }); return 0; }
+      if (sub === 'get') { await stock.get(a._[2], { dir, as: a.as, type: a.photo ? 'photo' : 'video', approved: !!a.approved }); return 0; }
+      if (sub === 'approve') { if (!a._[2]) throw new FlexitError('Usage: flexit stock approve <file...> [--approved]'); await stock.approve(a._.slice(2), { yes: !!a.approved }); return 0; }
       if (sub === 'add') { stock.add(a._[2], { dir, as: a.as, credit: a.credit }); return 0; }
-      throw new FlexitError('Usage: flexit stock search|get|add ...');
+      throw new FlexitError('Usage: flexit stock search|get|approve|add ...');
     }
     case 'kit': {
-      const { buildKit, EXAMPLE_KIT } = await import('./kit.js');
+      const { buildKit, EXAMPLE_KIT, guide } = await import('./kit.js');
       if (a.example) { console.log(JSON.stringify(EXAMPLE_KIT, null, 2)); return 0; }
+      if (a.guide) {
+        const bdir = path.resolve(a._[1] || 'flexit');
+        const b = exists(path.join(bdir, 'brief.json')) ? readJSON(path.join(bdir, 'brief.json')) : null;
+        console.log(guide(typeof a.guide === 'string' ? a.guide.split(',') : b?.kitPlatforms));
+        return 0;
+      }
       const dir = path.resolve(a._[1] || (exists('flexit') ? 'flexit' : '.'));
       const { loadConfig } = await import('./timeline.js');
       const r = buildKit(dir, { config: loadConfig(dir).data });

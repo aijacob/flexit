@@ -1,8 +1,50 @@
 {
-  "x": "I built FlexIt: point it at a repo and get a launch video with a voiceover, an original score cut to the beat, subtitles, and 16:9, 9:16 and 1:1 versions.\n\nThis video is FlexIt's own launch, made with one command.\n\nhttps://github.com/aijacob/flexit",
-  "linkedin": "Most side projects get a screenshot and a link. Then nobody watches.\n\nSo I built FlexIt, an open-source tool that turns a project into a short launch video. It reads the code, records real terminal output or screenshots, writes a voiceover with a free local voice, composes original music on the same beat grid as the cuts, burns in subtitles, and renders 16:9, 9:16 and 1:1 from one timeline.\n\nIt also checks its own work: text contrast, reading time, platform safe zones, loudness, and secrets showing up on screen.\n\nThe video above is FlexIt's own launch, made with one command. It works as a Claude Code skill, a CLI, or a GitHub Action that attaches a video to every release.\n\nhttps://github.com/aijacob/flexit",
+  "keywords": [
+    "launch video",
+    "voiceover",
+    "product demo video"
+  ],
+  "x": {
+    "text": "I built FlexIt: point it at a repo and get a launch video with a voiceover, an original score cut to the beat, subtitles, and every format from 9:16 to 16:9.\n\nThis video is FlexIt's own launch, made with one command.",
+    "reply": "Open source: https://github.com/aijacob/flexit"
+  },
+  "linkedin": {
+    "text": "Most side projects launch with a screenshot and a link. Then nobody watches.\n\nSo I built FlexIt, an open-source tool that turns a project into a launch video. It reads the code, records real terminal output or screenshots, writes a voiceover with a free local voice, composes music on the same beat grid as the cuts, burns in subtitles, and renders 9:16, 16:9, 4:5 and 1:1 from one timeline.\n\nBefore it renders, it asks what the video is for and where it will be posted, and afterwards it writes the post copy for each platform.\n\nIt also checks its own work: text contrast, reading time, platform safe zones, loudness, and secrets showing up on screen.\n\nThe video above is FlexIt's own launch, made with one command. What would you point it at first?",
+    "firstComment": "Repo: https://github.com/aijacob/flexit",
+    "hashtags": [
+      "#opensource",
+      "#buildinpublic"
+    ]
+  },
+  "instagram": {
+    "text": "Launch video from your code, voiceover and subtitles included\n\nFlexIt read its own repo, wrote the script, scored the music and cut this reel. Send this to someone shipping something this week. Link in bio.",
+    "hashtags": [
+      "#buildinpublic",
+      "#indiehackers",
+      "#devtools",
+      "#opensource"
+    ]
+  },
+  "tiktok": {
+    "text": "launch video from your code in one command. What would you run it on?",
+    "hashtags": [
+      "#buildinpublic",
+      "#devtools"
+    ]
+  },
+  "youtubeShorts": {
+    "title": "Launch video from your code",
+    "description": "Launch video from your code: FlexIt writes the voiceover, scores the music, adds subtitles and renders every format.\nhttps://github.com/aijacob/flexit",
+    "hashtags": [
+      "#devtools",
+      "#opensource"
+    ]
+  },
+  "threads": {
+    "text": "Built a tool that turns a repo into a launch video: local voiceover, music cut to the beat, subtitles, every format. This reel made itself. github.com/aijacob/flexit",
+    "topic": "Indie Hackers"
+  },
   "bluesky": "FlexIt turns a repo into a launch video: local voiceover, an original score cut to the beat, subtitles, and every social format from one timeline. This one made itself.\n\nhttps://github.com/aijacob/flexit",
-  "instagram": "You shipped it. Nobody saw it.\n\nFlexIt turns your project into a launch video with voiceover, music and subtitles in every format. Open source, link in bio.",
   "showhn": {
     "title": "Show HN: FlexIt, launch videos from a repo with voiceover, score and subtitles",
     "url": "https://github.com/aijacob/flexit",
@@ -11,7 +53,11 @@
   "reddit": {
     "title": "I built an open-source tool that turns a repo into a launch video (voiceover, music, subtitles, every format)",
     "body": "I kept shipping side projects with a screenshot and a link, so I built FlexIt. It reads the project, records real terminal output or screenshots, and renders a 20 to 30 second video with a local AI voiceover, original music cut to the beat, burned-in subtitles, and 16:9, 9:16 and 1:1 versions. It also writes launch copy and checks it against each platform's limits.\n\nThe demo is FlexIt's own launch video, made with one command. Feedback welcome, especially on the music and the default look.\n\nhttps://github.com/aijacob/flexit",
-    "subreddits": ["r/SideProject", "r/opensource", "r/ClaudeAI"]
+    "subreddits": [
+      "r/SideProject",
+      "r/opensource",
+      "r/ClaudeAI"
+    ]
   },
   "producthunt": {
     "tagline": "Launch videos from your code, voice and music included",

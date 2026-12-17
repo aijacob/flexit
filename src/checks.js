@@ -8,6 +8,7 @@ import { openPage } from './browser.js';
 import { decodePng } from './png.js';
 import { scan } from './redact.js';
 import { ffmpeg, requireFfmpeg, words, writeJSON } from './util.js';
+import { spokenRepeats } from './audio/voice.js';
 
 const READ_SEC_PER_WORD = 0.3;
 const LIMITS = {
@@ -99,10 +100,17 @@ export async function runChecks(P, { browser, outputs = {}, gif = null } = {}) {
             const p10 = L[Math.floor(L.length * 0.1)], p50 = L[Math.floor(L.length * 0.5)], p90 = L[Math.floor(L.length * 0.9)];
             const large = b.fontSize >= 24 || (b.fontSize >= 18.66 && b.weight >= 700);
             const need = large ? 3 : 4.5;
-            for (const col of b.colors.length ? b.colors : [b.color]) {
+            for (const entry of b.colors.length ? b.colors : [b.color]) {
+              const [col, solid] = entry.split('|');
               const c = parseRgb(col);
               if (!c || c.a < 0.2) continue;
               const lt = lum(c.r, c.g, c.b);
+              if (solid) {
+                const s = parseRgb(solid);
+                const r = ratio(lt, lum(s.r, s.g, s.b));
+                if (r < need) add('error', 'contrast', `${label} contrast ${r.toFixed(2)}:1 against its own ${solid} fill on ${fmt} (needs ${need}:1)`, { format: fmt, scene: b.scene, fix: 'pick an accent colour that contrasts with the text on it' });
+                continue;
+              }
               const med = ratio(lt, p50);
               const worst = Math.min(ratio(lt, p10), ratio(lt, p90));
               if (med < need) add('error', 'contrast', `${label} contrast ${med.toFixed(2)}:1 on ${fmt} (needs ${need}:1) for colour ${col}`, { format: fmt, scene: b.scene, fix: 'darken the background behind it, add a scrim, or change the text colour' });
@@ -144,10 +152,17 @@ export async function runChecks(P, { browser, outputs = {}, gif = null } = {}) {
     ...Object.entries(prep.term).map(([id, cmds]) => [id, cmds.map((c) => c.command + '\n' + c.lines.map((l) => l.spans.map((x) => x.text).join('')).join('\n')).join('\n')]),
     ['dom', P._domText || ''],
   ];
+  // Text inside screenshots and images is only visible to OCR.
+  const imageFiles = Object.values(prep.assets || {}).map((u) => { try { return decodeURIComponent(String(u).replace(/^\/__fs\//, '')); } catch { return null; } }).filter((f) => f && /\.(png|jpe?g|webp)$/i.test(f));
+  if (imageFiles.length) {
+    const ocr = ocrImages(imageFiles);
+    if (ocr) for (const [f, t] of ocr) texts.push([`image ${path.basename(f)}`, t]);
+    else add('info', 'ocr', `${imageFiles.length} screenshot${imageFiles.length > 1 ? 's were' : ' was'} not scanned for secrets or personal data (install tesseract to enable it)`);
+  }
   const seenHit = new Set();
   for (const [id, t] of texts) for (const h of scan(t, { allow })) {
     const k = h.label + h.value; if (seenHit.has(k)) continue; seenHit.add(k);
-    add(h.kind === 'secret' ? 'error' : 'warn', h.kind, `${h.label} in ${id === 'dom' ? 'the rendered frames' : `scene "${id}"`}: ${h.kind === 'secret' ? h.value.slice(0, 6) + '…' : h.value}`, { scene: id, fix: h.kind === 'secret' ? 'remove it and re-record; rotate the key if it was real' : 'swap in a placeholder unless it is yours to show (add it to "allow" in flexit.config.json)' });
+    add(h.kind === 'secret' ? 'error' : 'warn', h.kind, `${h.label} in ${id === 'dom' ? 'the rendered frames' : id.startsWith('image ') ? id : `scene "${id}"`}: ${h.kind === 'secret' ? h.value.slice(0, 6) + '…' : h.value}`, { scene: id, fix: h.kind === 'secret' ? 'remove it and re-record; rotate the key if it was real' : 'swap in a placeholder unless it is yours to show (add it to "allow" in flexit.config.json)' });
   }
 
   // ---------- rendered files ----------
@@ -173,6 +188,9 @@ export async function runChecks(P, { browser, outputs = {}, gif = null } = {}) {
   if (gif && fs.statSync(gif.file).size > LIMITS.gif) add('error', 'gif-size', `readme.gif is ${(fs.statSync(gif.file).size / 1048576).toFixed(1)} MB; GitHub will not render images over 10 MB`);
 
   // ---------- voice ----------
+  // ---------- spoken repeats (brand names that sound like a phrase in the same line) ----------
+  const pron = { ...(cfg.pronounce || {}), ...(tl.pronounce || {}) };
+  for (const s of tl.scenes) if (s.vo && tl.audio.voice.enabled) for (const r of spokenRepeats(s.vo, pron)) add('warn', 'vo-repeat', `voiceover in scene "${s.id}" says "${r}" twice once pronounced: "${s.vo}"`, { scene: s.id, fix: 'reword the line so the name and the phrase do not echo' });
   if (voice?.provider === 'system') add('warn', 'voice', 'voiceover used the operating system voice; install kokoro-js or set ELEVENLABS_API_KEY for a natural voice');
 
   const errors = issues.filter((i) => i.level === 'error').length;
@@ -194,4 +212,16 @@ function toMarkdown(r, tl) {
     for (const i of list) lines.push(`- **${i.code}**${i.format ? ` (${i.format})` : ''}: ${i.msg}${i.fix ? `. Fix: ${i.fix}` : ''}`);
   }
   return lines.join('\n') + '\n';
+}
+
+/** OCR the screenshots and images a video shows, so secrets or personal data inside pixels are caught too. */
+export function ocrImages(files) {
+  const which = spawnSync(process.platform === 'win32' ? 'where' : 'which', ['tesseract'], { encoding: 'utf8' });
+  if (which.status !== 0) return null;
+  const out = [];
+  for (const f of files) {
+    const r = spawnSync('tesseract', [f, 'stdout', '--psm', '3'], { encoding: 'utf8', timeout: 60000, maxBuffer: 8 * 1024 * 1024 });
+    if (r.status === 0 && r.stdout) out.push([f, r.stdout]);
+  }
+  return out;
 }

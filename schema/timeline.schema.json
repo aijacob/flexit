@@ -19,7 +19,12 @@
         "enum": [
           "landscape",
           "vertical",
-          "square"
+          "square",
+          "portrait",
+          "16:9",
+          "9:16",
+          "1:1",
+          "4:5"
         ]
       }
     },
@@ -120,6 +125,9 @@
         "style": {
           "enum": [
             "pop",
+            "box",
+            "karaoke",
+            "single",
             "clean",
             "loud"
           ]
@@ -142,6 +150,16 @@
         },
         "transition": {
           "type": "string"
+        },
+        "style": {
+          "enum": [
+            "studio",
+            "minimal",
+            "editorial",
+            "kinetic",
+            "brutal",
+            "terminal"
+          ]
         }
       }
     },

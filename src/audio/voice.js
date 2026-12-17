@@ -6,9 +6,19 @@ import os from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { ffmpeg, hash, mkdirp, exists, log, FlexitError, words as splitWords, cacheRoot } from '../util.js';
 import { readWav } from './wav.js';
+import { redact } from '../redact.js';
+
+// Provider error bodies can echo part of the key or account details; never print them raw.
+const apiError = async (name, res) => new FlexitError(`${name} error ${res.status}: ${redact((await res.text()).slice(0, 200))}`);
 
 export const PROVIDERS = ['kokoro', 'elevenlabs', 'openai', 'system'];
 const KOKORO_MODEL = 'onnx-community/Kokoro-82M-v1.0-ONNX';
+/** Kokoro's own grades (hexgrad/Kokoro-82M VOICES.md). Only A to C voices are offered by default. */
+export const VOICE_GRADES = { af_heart: 'A', af_bella: 'A-', af_nicole: 'B-', bf_emma: 'B-', af_aoede: 'C+', af_kore: 'C+', af_sarah: 'C+', am_fenrir: 'C+', am_michael: 'C+', am_puck: 'C+', af_alloy: 'C', af_nova: 'C', bf_isabella: 'C', bm_fable: 'C', bm_george: 'C', af_sky: 'C-', bm_lewis: 'D+', af_jessica: 'D', af_river: 'D', am_echo: 'D', am_eric: 'D', am_liam: 'D', am_onyx: 'D', bf_alice: 'D', bf_lily: 'D', bm_daniel: 'D', am_santa: 'D-', am_adam: 'F+' };
+export const RECOMMENDED_VOICES = [
+  ['af_heart', 'Female, warm American (best)'], ['af_bella', 'Female, bright American'], ['af_nicole', 'Female, soft American'], ['bf_emma', 'Female, British'],
+  ['am_michael', 'Male, American'], ['am_fenrir', 'Male, American, deeper'], ['am_puck', 'Male, American, energetic'], ['bm_george', 'Male, British'],
+];
 const KOKORO_VOICES = ['af_heart', 'af_alloy', 'af_aoede', 'af_bella', 'af_jessica', 'af_kore', 'af_nicole', 'af_nova', 'af_river', 'af_sarah', 'af_sky', 'am_adam', 'am_echo', 'am_eric', 'am_fenrir', 'am_liam', 'am_michael', 'am_onyx', 'am_puck', 'am_santa', 'bf_emma', 'bf_isabella', 'bm_george', 'bm_lewis', 'bf_alice', 'bf_lily', 'bm_daniel', 'bm_fable'];
 
 async function hasKokoro() { try { await import('kokoro-js'); return true; } catch { return false; } }
@@ -32,15 +42,17 @@ export function spokenWords(text, pronounce = {}) {
   });
 }
 
-let kokoro = null;
-async function kokoroTTS(text, { voice, speed }, out) {
+const kokoroModels = {};
+async function kokoroTTS(text, { voice, speed, quality }, out) {
+  const dtype = quality === 'fast' ? 'q8' : 'fp32';
+  let kokoro = kokoroModels[dtype];
   if (!kokoro) {
     const { KokoroTTS } = await import('kokoro-js');
     try { const { env } = await import('@huggingface/transformers'); env.cacheDir = path.join(cacheRoot(), 'models'); } catch { /* default cache */ }
-    log.info('loading Kokoro voice model (first run downloads ~90 MB, then it is cached)');
-    kokoro = await KokoroTTS.from_pretrained(KOKORO_MODEL, { dtype: 'q8', device: 'cpu' });
+    log.info(`loading Kokoro voice model, ${dtype === 'fp32' ? 'full quality' : 'fast'} (first run downloads ${dtype === 'fp32' ? '~310' : '~90'} MB, then it is cached)`);
+    kokoro = kokoroModels[dtype] = await KokoroTTS.from_pretrained(KOKORO_MODEL, { dtype, device: 'cpu' });
   }
-  const v = KOKORO_VOICES.includes(voice) ? voice : 'am_michael';
+  const v = KOKORO_VOICES.includes(voice) ? voice : 'af_heart';
   const audio = await kokoro.generate(text, { voice: v, speed: speed || 1 });
   await audio.save(out);
 }
@@ -49,12 +61,13 @@ async function elevenTTS(text, { voice, speed, model }, out) {
   const key = process.env.ELEVENLABS_API_KEY;
   if (!key) throw new FlexitError('ELEVENLABS_API_KEY is not set.');
   const id = voice || 'JBFqnCBsd6RMkjVDRZzb';
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) throw new FlexitError(`"${id}" is not an ElevenLabs voice id`);
   const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(id)}/with-timestamps?output_format=mp3_44100_128`, {
     method: 'POST',
     headers: { 'xi-api-key': key, 'content-type': 'application/json' },
     body: JSON.stringify({ text, model_id: model || 'eleven_multilingual_v2', voice_settings: { stability: 0.45, similarity_boost: 0.8, style: 0.25, speed: Math.min(1.2, Math.max(0.7, speed || 1)) } }),
   });
-  if (!res.ok) throw new FlexitError(`ElevenLabs error ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  if (!res.ok) throw await apiError('ElevenLabs', res);
   const j = await res.json();
   const mp3 = out.replace(/\.wav$/, '.mp3');
   fs.writeFileSync(mp3, Buffer.from(j.audio_base64, 'base64'));
@@ -68,27 +81,34 @@ async function openaiTTS(text, { voice, speed, model, instructions }, out) {
   const body = { model: model || 'gpt-4o-mini-tts', voice: voice || 'ash', input: text, response_format: 'wav', speed: speed || 1 };
   if (instructions) body.instructions = instructions;
   const res = await fetch('https://api.openai.com/v1/audio/speech', { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body: JSON.stringify(body) });
-  if (!res.ok) throw new FlexitError(`OpenAI TTS error ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  if (!res.ok) throw await apiError('OpenAI TTS', res);
   fs.writeFileSync(out, Buffer.from(await res.arrayBuffer()));
 }
 
 async function systemTTS(text, { speed }, out) {
-  const tmp = path.join(os.tmpdir(), `flexit-${hash(text)}.txt`);
-  fs.writeFileSync(tmp, text);
+  // private temp folder: a predictable name in a shared temp dir could be pre-created as a symlink
+  const tdir = fs.mkdtempSync(path.join(os.tmpdir(), 'flexit-'));
+  const tmp = path.join(tdir, 'line.txt');
+  fs.writeFileSync(tmp, text, { mode: 0o600 });
+  try { await systemSpeak(tmp, speed, out); } finally { fs.rmSync(tdir, { recursive: true, force: true }); }
+}
+
+async function systemSpeak(tmp, speed, out) {
   if (process.platform === 'win32') {
-    const rate = Math.round(((speed || 1) - 1) * 10);
-    const ps = `Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.Rate = ${rate}; $s.SetOutputToWaveFile('${out.replace(/'/g, "''")}'); $s.Speak([IO.File]::ReadAllText('${tmp.replace(/'/g, "''")}')); $s.Dispose()`;
-    const r = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', ps], { encoding: 'utf8' });
+    const rate = Math.max(-10, Math.min(10, Math.round(((Number(speed) || 1) - 1) * 10)));
+    // Paths travel as environment variables: PowerShell treats curly quotes as quotes too, so escaping is not enough.
+    const ps = `Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.Rate = ${rate}; $s.SetOutputToWaveFile($env:FLEXIT_OUT); $s.Speak([IO.File]::ReadAllText($env:FLEXIT_IN)); $s.Dispose()`;
+    const r = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', ps], { encoding: 'utf8', env: { ...process.env, FLEXIT_OUT: out, FLEXIT_IN: tmp } });
     if (r.status !== 0) throw new FlexitError(`Windows speech failed: ${r.stderr}`);
   } else if (process.platform === 'darwin') {
     const aiff = out.replace(/\.wav$/, '.aiff');
-    const r = spawnSync('say', ['-r', String(Math.round(180 * (speed || 1))), '-o', aiff, '-f', tmp]);
+    const r = spawnSync('say', ['-r', String(Math.round(180 * (Number(speed) || 1))), '-o', aiff, '-f', tmp]);
     if (r.status !== 0) throw new FlexitError('macOS `say` failed');
     await ffmpeg(['-y', '-i', aiff, out]);
   } else {
     const bin = ['espeak-ng', 'espeak'].find((b) => spawnSync('which', [b]).status === 0);
     if (!bin) throw new FlexitError('No voice engine found.', 'Install kokoro-js (npm i -g kokoro-js is not enough: reinstall flexit-cli), or set ELEVENLABS_API_KEY / OPENAI_API_KEY, or install espeak-ng.');
-    const r = spawnSync(bin, ['-s', String(Math.round(165 * (speed || 1))), '-w', out, '-f', tmp]);
+    const r = spawnSync(bin, ['-s', String(Math.round(165 * (Number(speed) || 1))), '-w', out, '-f', tmp]);
     if (r.status !== 0) throw new FlexitError(`${bin} failed`);
   }
 }
@@ -188,14 +208,17 @@ export async function speakLine(text, opts, cacheDir) {
   const pairs = spokenWords(text, opts.pronounce || {});
   const spoken = pairs.map((p) => p.spoken).join(' ');
   const voice = opts.voice || (provider === 'kokoro' ? opts.toneVoice : null);
-  const key = hash('vo3', provider, voice, opts.speed, opts.model, opts.instructions, spoken);
+  const key = hash('vo4', provider, voice, opts.speed, opts.model, opts.instructions, opts.quality || 'high', spoken);
   const dir = mkdirp(path.join(cacheDir, 'voice'));
   const final = path.join(dir, `${key}.wav`);
   const meta = path.join(dir, `${key}.json`);
   if (exists(final) && exists(meta)) return { file: final, ...JSON.parse(fs.readFileSync(meta, 'utf8')) };
-  const raw = path.join(dir, `${key}.raw.wav`);
+  // per-process temp names so parallel renders sharing the cache never collide
+  const tag = `${process.pid}-${Math.random().toString(36).slice(2, 8)}`;
+  const raw = path.join(dir, `${key}.${tag}.raw.wav`);
+  const tmpFinal = path.join(dir, `${key}.${tag}.wav`);
   let alignment = null;
-  if (provider === 'kokoro') await kokoroTTS(spoken, { voice, speed: opts.speed }, raw);
+  if (provider === 'kokoro') await kokoroTTS(spoken, { voice, speed: opts.speed, quality: opts.quality }, raw);
   else if (provider === 'elevenlabs') alignment = await elevenTTS(spoken, { ...opts, voice }, raw);
   else if (provider === 'openai') await openaiTTS(spoken, { ...opts, voice }, raw);
   else if (provider === 'system') await systemTTS(spoken, opts, raw);
@@ -206,25 +229,44 @@ export async function speakLine(text, opts, cacheDir) {
   await ffmpeg(['-y', '-i', raw, '-af', [
     `atrim=start=${lead.toFixed(3)}`, 'asetpts=PTS-STARTPTS',
     'areverse', 'silenceremove=start_periods=1:start_threshold=-48dB:start_silence=0.05', 'areverse',
-    'highpass=f=75', 'equalizer=f=3500:t=q:w=1.2:g=2', 'acompressor=threshold=-21dB:ratio=3:attack=6:release=90:makeup=2',
-  ].join(','), '-ar', '48000', '-ac', '1', '-c:a', 'pcm_s16le', final]);
-  const clip = readWav(final);
+    // clean, broadcast-style but light: high-quality resample, low cut, tame sibilance, gentle levelling
+    'aresample=48000:resampler=soxr:precision=28', 'highpass=f=70', 'deesser=i=0.35:m=0.5:f=0.5', 'acompressor=threshold=-24dB:ratio=2:attack=10:release=140:makeup=1.6:knee=4',
+  ].join(','), '-ar', '48000', '-ac', '1', '-c:a', 'pcm_s16le', tmpFinal]);
+  const clip = readWav(tmpFinal);
   const wordsT = alignment ? alignFromChars(pairs, alignment, lead) : estimateWordTimes(pairs, clip.channels[0], clip.rate);
   const info = { dur: +clip.duration.toFixed(3), words: wordsT, provider, voice };
-  fs.writeFileSync(meta, JSON.stringify(info));
+  fs.renameSync(tmpFinal, final);
+  fs.writeFileSync(meta + `.${tag}`, JSON.stringify(info));
+  fs.renameSync(meta + `.${tag}`, meta);
   try { fs.unlinkSync(raw); } catch { /* fine */ }
   return { file: final, ...info };
+}
+
+/** Phrases a line repeats once pronunciations are applied, e.g. "FlexIt. Now flex it." heard as "flex it ... flex it". */
+export function spokenRepeats(text, pronounce = {}) {
+  const ws = spokenWords(text, pronounce).flatMap((p) => splitWords(p.spoken)).map((w) => w.toLowerCase().replace(/[^a-z0-9']/g, '')).filter(Boolean);
+  const seen = new Map(), out = new Set();
+  for (let i = 0; i + 1 < ws.length; i++) {
+    const bg = ws[i] + ' ' + ws[i + 1];
+    if (seen.has(bg) && i - seen.get(bg) >= 2) out.add(bg);
+    else if (!seen.has(bg)) seen.set(bg, i);
+  }
+  return [...out];
 }
 
 /** Voice every scene that has a `vo` line. Returns { [sceneId]: clip }. */
 export async function voiceScenes(tl, cacheDir, pronounce = {}) {
   const v = tl.audio.voice;
   const provider = await pickProvider(v.provider);
-  const opts = { provider, voice: v.voice, speed: v.speed, model: v.model, instructions: v.instructions, toneVoice: v.toneVoice, pronounce };
+  const opts = { provider, voice: v.voice, speed: v.speed, model: v.model, instructions: v.instructions, toneVoice: v.toneVoice, quality: v.quality, pronounce };
+  const chosen = v.voice || v.toneVoice;
+  if (provider === 'kokoro' && VOICE_GRADES[chosen] && /^[DF]/.test(VOICE_GRADES[chosen])) log.warn(`Kokoro grades "${chosen}" ${VOICE_GRADES[chosen]}; af_heart (A) or af_bella (A-) will sound far better. See \`flexit voices\`.`);
   const out = {};
   const lines = tl.scenes.filter((s) => s.vo);
   log.step(`Voiceover: ${lines.length} line${lines.length === 1 ? '' : 's'} with ${provider}${provider === 'kokoro' ? ` (${v.voice || v.toneVoice})` : v.voice ? ` (${v.voice})` : ''}`);
   for (const s of lines) {
+    const rep = spokenRepeats(s.vo, pronounce);
+    if (rep.length) log.warn(`scene ${s.id}: the voiceover says "${rep[0]}" twice once pronounced ("${s.vo}"). Reword it.`);
     out[s.id] = await speakLine(s.vo, opts, cacheDir);
     log.info(`${s.id}: ${out[s.id].dur.toFixed(2)}s  "${s.vo}"`);
   }

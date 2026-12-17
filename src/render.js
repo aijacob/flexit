@@ -182,7 +182,7 @@ export async function render(file, opts = {}) {
       log.step(`Rendering ${fmt} ${FORMATS[fmt].w}×${FORMATS[fmt].h} (${FORMATS[fmt].label})`);
       const html = pageHtml(tl, prep, extra, fmt);
       const video = await captureFormat(browser, html, fmt, tl, { workDir, workers, posterT, draft: tl.draft });
-      const outFile = path.join(outDir, `${opts.name || 'flexit'}-${fmt}.mp4`);
+      const outFile = path.join(outDir, `${String(opts.name || 'flexit').replace(/[^\w.-]+/g, '-').replace(/^\.+/, '') || 'flexit'}-${fmt}.mp4`);
       const a = ['-y', '-i', video, '-i', mix.file, '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-af', 'apad', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-t', (tl.frames / tl.fps).toFixed(4), '-movflags', '+faststart'];
       if (cues.length && opts.softSubs !== false) { /* soft subs only for mkv/mov; mp4 keeps burned captions + sidecar files */ }
       await ffmpeg([...a, outFile]);
@@ -269,9 +269,9 @@ export async function preview(file, opts = {}) {
     for (const fmt of fmts) {
       const mine = files.filter((f) => path.basename(f).startsWith(fmt + '-') && !f.includes('safezones'));
       if (mine.length < 2) continue;
-      const cols = fmt === 'vertical' ? 6 : 4;
+      const cols = { vertical: 6, portrait: 5, square: 4 }[fmt] || 4;
       const sheet = path.join(dir, `sheet-${fmt}.jpg`);
-      const w = fmt === 'vertical' ? 270 : 480;
+      const w = { vertical: 270, portrait: 320, square: 400 }[fmt] || 480;
       await ffmpeg(['-y', ...mine.flatMap((m) => ['-i', m]), '-filter_complex', `${mine.map((_, i) => `[${i}:v]scale=${w}:-2,pad=iw+8:ih+8:4:4:color=0x222222[v${i}]`).join(';')};${mine.map((_, i) => `[v${i}]`).join('')}xstack=inputs=${mine.length}:layout=${mine.map((_, i) => `${i % cols === 0 ? '0' : Array.from({ length: i % cols }, (_, k) => `w${k}`).join('+')}_${Math.floor(i / cols) === 0 ? '0' : Array.from({ length: Math.floor(i / cols) }, (_, k) => `h${k * cols}`).join('+')}`).join('|')}:fill=0x111111`, '-frames:v', '1', '-q:v', '3', sheet]);
       files.push(sheet);
     }

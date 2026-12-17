@@ -3,7 +3,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { readWav, writeWav, rms, db, gain } from './wav.js';
 import { SR, stereo, Biquad } from './dsp.js';
-import { ffmpeg, log } from '../util.js';
+import { ffmpeg, log, mediaInput } from '../util.js';
 
 function fitLen(ch, n) { if (ch.length === n) return ch; const o = new Float32Array(n); o.set(ch.subarray(0, Math.min(n, ch.length))); return o; }
 
@@ -12,7 +12,8 @@ function busRms(bus) { return Math.max(1e-9, (rms(bus[0]) + rms(bus[1])) / 2); }
 /** Load an external music file, loop or trim it to length, fade the tail. */
 export async function loadMusicFile(file, duration, workDir, offset = 0) {
   const out = path.join(workDir, 'music-file.wav');
-  await ffmpeg(['-y', '-ss', String(offset), '-stream_loop', '-1', '-i', file, '-t', String(duration), '-af', `afade=t=out:st=${Math.max(0, duration - 1.2)}:d=1.2`, '-ar', String(SR), '-ac', '2', out]);
+  const { args: input } = await mediaInput(file, 'audio');
+  await ffmpeg(['-y', '-ss', String(offset), '-stream_loop', '-1', ...input, '-t', String(duration), '-af', `afade=t=out:st=${Math.max(0, duration - 1.2)}:d=1.2`, '-ar', String(SR), '-ac', '2', out]);
   const w = readWav(out);
   return w.channels.length === 1 ? [w.channels[0], w.channels[0]] : w.channels;
 }

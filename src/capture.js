@@ -2,23 +2,37 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
+import { pathToFileURL, fileURLToPath } from 'node:url';
 import { launchBrowser } from './browser.js';
 import { redact } from './redact.js';
+import { isInside } from './safety.js';
 import { mkdirp, writeJSON, log, FlexitError, exists } from './util.js';
 
 /** Run a command and record its output with timing. Secrets and home paths are redacted before saving. */
 export function recordTerminal(cmd, { out, cwd = process.cwd(), timeout = 60, cols = 80, allow = [] } = {}) {
   return new Promise((resolve, reject) => {
-    const command = cmd.join(' ');
+    const command = cmd.map((a) => (/^[\w@%+=:,./-]+$/.test(a) ? a : `"${a.replace(/"/g, '\\"')}"`)).join(' ');
     const env = { ...process.env, FORCE_COLOR: '1', CLICOLOR_FORCE: '1', COLUMNS: String(cols), TERM: 'xterm-256color', NO_UPDATE_NOTIFIER: '1', npm_config_update_notifier: 'false' };
-    const p = spawn(command, { cwd, env, shell: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    // No shell on macOS/Linux: arguments reach the program exactly as given, nothing is re-interpreted.
+    // Windows needs cmd.exe to run npx/.cmd shims, so arguments are quoted for it there.
+    const win = process.platform === 'win32';
+    const p = win
+      ? spawn(cmd.map((a) => (/^[\w@%+=:,./\\-]+$/.test(a) ? a : `"${a.replace(/"/g, '""')}"`)).join(' '), { cwd, env, shell: true, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
+      : spawn(cmd[0], cmd.slice(1), { cwd, env, shell: false, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
     const t0 = process.hrtime.bigint();
     const events = [];
-    const onData = (d) => events.push([Number(process.hrtime.bigint() - t0) / 1e9, d.toString('utf8')]);
+    let bytes = 0;
+    const MAX = 2 * 1024 * 1024;
+    const onData = (d) => {
+      if (bytes > MAX) return;
+      bytes += d.length;
+      events.push([Number(process.hrtime.bigint() - t0) / 1e9, d.toString('utf8')]);
+      if (bytes > MAX) { log.warn('output over 2 MB; keeping the first 2 MB'); stop(); }
+    };
+    const stop = () => { try { if (win) p.kill(); else process.kill(-p.pid, 'SIGTERM'); } catch { try { p.kill(); } catch { /* gone */ } } };
     p.stdout.on('data', onData);
     p.stderr.on('data', onData);
-    const timer = setTimeout(() => { p.kill(); log.warn(`stopped after ${timeout}s`); }, timeout * 1000);
+    const timer = setTimeout(() => { stop(); log.warn(`stopped after ${timeout}s`); }, timeout * 1000);
     p.on('error', reject);
     p.on('close', (code) => {
       clearTimeout(timer);
@@ -49,6 +63,21 @@ async function settle(page) {
 }
 
 /**
+ * Where a `goto` step may go: web pages, or (when shooting a local site) files inside that site's folder.
+ * Stops a steps file from screenshotting arbitrary local files into a public video.
+ */
+export function gotoUrl(raw, current, start, i = 0) {
+  let u;
+  try { u = new URL(String(raw || ''), current); } catch { throw new FlexitError(`step ${i + 1}: bad goto url: ${raw}`); }
+  if (u.protocol === 'http:' || u.protocol === 'https:') return u.href;
+  if (u.protocol === 'file:' && start.startsWith('file:')) {
+    const root = path.dirname(fileURLToPath(start));
+    if (isInside(root, fileURLToPath(u))) return u.href;
+  }
+  throw new FlexitError(`step ${i + 1}: goto may only open web pages or files inside the site folder: ${raw}`);
+}
+
+/**
  * Screenshot a URL or local HTML file.
  * steps: [{ action: click|type|hover|press|scroll|wait|goto, selector, text, key, url, ms, label }]
  * With steps, saves step-N.png before each action plus the final state, and writes flow.json with
@@ -61,7 +90,7 @@ export async function shoot(target, { out = 'shots', viewport = '1440x900', mobi
   const browser = await launchBrowser();
   const files = [];
   try {
-    const context = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, colorScheme: dark ? 'dark' : 'light', isMobile: mobile, hasTouch: mobile });
+    const context = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, colorScheme: dark ? 'dark' : 'light', isMobile: mobile, hasTouch: mobile, acceptDownloads: false, serviceWorkers: 'block' });
     const page = await context.newPage();
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 });
     await settle(page);
@@ -83,6 +112,7 @@ export async function shoot(target, { out = 'shots', viewport = '1440x900', mobi
       const meta = await page.evaluate(() => ({ title: document.title, description: document.querySelector('meta[name=description]')?.content || '', ogTitle: document.querySelector('meta[property="og:title"]')?.content || '', ogImage: document.querySelector('meta[property="og:image"]')?.content || '', h1: [...document.querySelectorAll('h1')].map((x) => x.innerText.trim()).slice(0, 3), h2: [...document.querySelectorAll('h2')].map((x) => x.innerText.trim()).slice(0, 12), buttons: [...document.querySelectorAll('a,button')].map((x) => x.innerText.trim()).filter((t) => t && t.length < 40).slice(0, 20) }));
       writeJSON(path.join(out, 'page.json'), { url: url.startsWith('file:') ? path.relative(process.cwd(), path.resolve(target)) : url, viewport: { w, h }, ...meta });
     } else {
+      if (!Array.isArray(steps) || steps.length > 50) throw new FlexitError('steps must be a list of at most 50 actions');
       const flow = [];
       for (let i = 0; i < steps.length; i++) {
         const st = steps[i];
@@ -103,8 +133,8 @@ export async function shoot(target, { out = 'shots', viewport = '1440x900', mobi
         else if (st.action === 'hover') await page.locator(st.selector).first().hover();
         else if (st.action === 'press') await page.keyboard.press(st.key || 'Enter');
         else if (st.action === 'scroll') await page.mouse.wheel(0, st.by || h * 0.8);
-        else if (st.action === 'goto') await page.goto(st.url);
-        else if (st.action === 'wait') await page.waitForTimeout(st.ms || 800);
+        else if (st.action === 'goto') await page.goto(gotoUrl(st.url, page.url(), url, i));
+        else if (st.action === 'wait') await page.waitForTimeout(Math.min(30000, Math.max(0, Number(st.ms) || 800)));
         await settle(page);
       }
       const last = path.join(out, `step-${steps.length + 1}.png`);
