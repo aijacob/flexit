@@ -20,55 +20,81 @@
       "type": "title",
       "start": 0,
       "dur": 3.5593,
-      "vo": "You shipped it. Nobody saw it."
+      "vo": "You shipped it. Nobody saw it.",
+      "chapter": null,
+      "title": "You shipped it."
     },
     {
       "id": "reveal",
       "type": "title",
       "start": 3.5593,
       "dur": 4.0678,
-      "vo": "FlexIt turns your repo into a launch video. One command."
+      "vo": "FlexIt turns your repo into a launch video. One command.",
+      "chapter": null,
+      "title": "One command turns your repo into a launch video."
     },
     {
       "id": "run",
       "type": "terminal",
       "start": 7.6271,
       "dur": 5.0847,
-      "vo": "It writes the voiceover, scores the music, and renders every format."
+      "vo": "It writes the voiceover, scores the music, and renders every format.",
+      "chapter": null,
+      "title": "Real output."
     },
     {
       "id": "feats",
       "type": "features",
       "start": 12.7118,
       "dur": 5.5932,
-      "vo": "Voiceover, subtitles, every format. One timeline."
+      "vo": "Voiceover, subtitles, every format. One timeline.",
+      "chapter": null,
+      "title": "Everything a launch needs"
     },
     {
       "id": "editor",
       "type": "stat",
       "start": 18.305,
       "dur": 4.0678,
-      "vo": "Time in a video editor? Zero."
+      "vo": "Time in a video editor? Zero.",
+      "chapter": null,
+      "title": null
     },
     {
       "id": "ci",
       "type": "code",
       "start": 22.3728,
       "dur": 3.5593,
-      "vo": "Run it in CI, and every release gets a video."
+      "vo": "Run it in CI, and every release gets a video.",
+      "chapter": null,
+      "title": "Ship it from CI"
     },
     {
       "id": "outro",
       "type": "outro",
       "start": 25.9321,
       "dur": 3.5593,
-      "vo": "FlexIt. Free, open source, one command away."
+      "vo": "FlexIt. Free, open source, one command away.",
+      "chapter": null,
+      "title": "FlexIt"
     }
   ],
   "outputs": {
     "landscape": {
       "video": "flexit-landscape.mp4",
       "poster": "poster-landscape.jpg"
+    },
+    "vertical": {
+      "video": "flexit-vertical.mp4",
+      "poster": "poster-vertical.jpg"
+    },
+    "portrait": {
+      "video": "flexit-portrait.mp4",
+      "poster": "poster-portrait.jpg"
+    },
+    "square": {
+      "video": "flexit-square.mp4",
+      "poster": "poster-square.jpg"
     }
   },
   "captions": {

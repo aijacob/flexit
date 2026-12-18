@@ -27,8 +27,24 @@ ${c.bold('Usage')}
                                         (--approved: the user already said yes to this clip)
   flexit stock approve <file...>        Approve stock files already in the folder
   flexit stock add <file> --credit "..."    Register your own footage
+  flexit thumbnail [timeline.json] --text "hook" [--image shot.png]   A 1280x720 YouTube thumbnail
+
+Reuse a video you already have
+  flexit cutdown <video> [--to vertical|square|portrait] [--mode blur|crop|fit] [--x 0.5] [--logo mark.png]
+  flexit addmusic <video> [--mood chill|corporate|uplifting|cinematic|energetic|minimal]
+  flexit captions <video> [--style box|clean|loud|karaoke] [--no-burn]   Transcribe locally, subtitle files + burned captions
   flexit kit [dir]                      Check kit.json post copy and write launch-kit.md
   flexit kit --guide [x,linkedin,...]   What works on each platform now (hooks, hashtags, links)
+  flexit brand save <name>              Save this project's colors, fonts, logo and voice as a brand
+  flexit brand use <name>               Apply a saved brand to this project
+  flexit brand list | show <name>       See saved brands
+  flexit status                         Where this project stands and the next step (--json)
+
+For agents
+  flexit mcp [--root dir]               Run as an MCP server over stdio (status, brief, check, preview, render, kit)
+  flexit mcp --config claude|opencode   Print the client config to paste
+  flexit skill install [--agent claude|codex] [--project] [--force]   Install the FlexIt skill for an agent
+
   flexit doctor                         Check ffmpeg, browser, voice engine and keys
   flexit schema                         Print scene types, tones, moods and transitions
 
@@ -44,7 +60,7 @@ ${c.bold('Keys')} (all optional)
 `;
 
 // Flags that never take a value, so `--draft timeline.json` keeps the file as a positional.
-const BOOL = new Set(['approved', 'dark', 'draft', 'full', 'mobile', 'quick', 'stems', 'photo', 'fast', 'example', 'guide', 'json', 'list', 'quiet', 'help', 'sheet', 'yes']);
+const BOOL = new Set(['project', 'force', 'approved', 'dark', 'draft', 'full', 'mobile', 'quick', 'stems', 'photo', 'fast', 'example', 'guide', 'json', 'list', 'quiet', 'help', 'sheet', 'yes', 'no-burn']);
 
 function parse(argv) {
   const args = { _: [] };
@@ -266,6 +282,61 @@ export async function main(argv) {
       const { loadConfig } = await import('./timeline.js');
       const r = buildKit(dir, { config: loadConfig(dir).data });
       return r.errors ? 2 : 0;
+    }
+    case 'thumbnail': {
+      const { thumbnail } = await import('./render.js');
+      const f = await thumbnail(findTimeline(a._[1]), { text: a.text, image: a.image, frame: a.frame, out: a.o || a.out });
+      log.ok(`${path.relative(process.cwd(), f) || f} ${c.dim('(1280x720, for YouTube)')}`);
+      return 0;
+    }
+    case 'cutdown': case 'addmusic': case 'captions': {
+      const R = await import('./repurpose.js');
+      const v = a._[1];
+      if (!v) throw new FlexitError(`Usage: flexit ${cmd} <video.mp4>`);
+      if (cmd === 'cutdown') { const f = await R.cutdown(v, { to: a.to || 'vertical', mode: a.mode || 'blur', x: a.x ?? 0.5, logo: a.logo, out: a.o || a.out }); log.ok(path.relative(process.cwd(), f) || f); return 0; }
+      if (cmd === 'addmusic') { const f = await R.addMusic(v, { mood: a.mood || 'chill', bpm: a.bpm, key: a.key, seed: a.seed ?? 7, out: a.o || a.out }); log.ok(path.relative(process.cwd(), f) || f); return 0; }
+      const { loadConfig } = await import('./timeline.js');
+      const cfg = loadConfig(path.resolve('.')).data || {};
+      // a project's pronounce map, reversed, fixes names the transcriber hears as words ("Flex it" -> "FlexIt")
+      const replace = Object.fromEntries(Object.entries(cfg.pronounce || {}).map(([k, v2]) => [String(v2).replace(/[.]+$/, ''), k.replace(/[.]+$/, '')]));
+      const r = await R.captionVideo(v, { style: a.style || 'box', burn: a.burn !== false && !a['no-burn'], accent: cfg.colors?.accent, replace, model: a.model, language: a.language || 'en', font: a.font, out: a.o || a.out });
+      log.ok(`${path.relative(process.cwd(), r.srt)}, ${path.relative(process.cwd(), r.vtt)}${r.video ? `, ${path.relative(process.cwd(), r.video)}` : ''} ${c.dim(`(${r.words} words)`)}`);
+      return 0;
+    }
+    case 'status': {
+      const { projectStatus, printStatus } = await import('./status.js');
+      const st = projectStatus(path.resolve(a._[1] || '.'));
+      if (a.json) console.log(JSON.stringify(st, null, 2)); else printStatus(st);
+      return 0;
+    }
+    case 'mcp': {
+      const M = await import('./mcp.js');
+      if (a.config) { console.log(JSON.stringify(M.clientConfig(typeof a.config === 'string' ? a.config : 'claude'), null, 2)); return 0; }
+      await M.serve({ root: a.root || process.cwd() });
+      return 0;
+    }
+    case 'skill': {
+      if ((a._[1] || 'install') !== 'install') throw new FlexitError('Usage: flexit skill install [--agent claude|codex] [--project]');
+      const agent = a.agent || 'claude';
+      const os = await import('node:os');
+      const homes = { claude: path.join(os.homedir(), '.claude', 'skills'), codex: path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'skills') };
+      if (!homes[agent]) throw new FlexitError(`Unknown agent "${agent}"`, 'Use claude or codex. For OpenCode and other MCP clients, run `flexit mcp --config opencode`.');
+      const base = a.project ? path.resolve(agent === 'claude' ? '.claude/skills' : '.codex/skills') : homes[agent];
+      const dest = path.join(base, 'flexit');
+      if (exists(dest) && !a.force) throw new FlexitError(`A FlexIt skill is already installed at ${dest}`, 'Pass --force to replace it (any edits you made there are lost).');
+      fs.rmSync(dest, { recursive: true, force: true });
+      fs.cpSync(path.join(pkgRoot(), 'skills', 'flexit'), dest, { recursive: true });
+      log.ok(`FlexIt skill installed for ${agent} in ${dest}`);
+      return 0;
+    }
+    case 'brand': {
+      const B = await import('./brands.js');
+      const sub = a._[1] || 'list';
+      if (sub === 'list') { B.printBrands(); return 0; }
+      if (sub === 'show') { const b = B.readBrand(a._[2]); console.log(JSON.stringify(b.data, null, 2)); return 0; }
+      if (sub === 'save') { const r = B.saveBrand(a._[2], path.resolve(a.dir || '.')); log.ok(`Saved brand ${c.bold(r.name)} (${r.keys.join(', ')}) ${c.dim(r.dir)}`); return 0; }
+      if (sub === 'use') { const r = B.useBrand(a._[2], path.resolve(a.dir || '.')); log.ok(`Applied brand ${c.bold(r.name)} to ${path.relative(process.cwd(), r.file) || r.file}`); return 0; }
+      throw new FlexitError('Usage: flexit brand save|use|list|show <name>');
     }
     default:
       throw new FlexitError(`Unknown command "${cmd}".`, 'Run `flexit help`.');

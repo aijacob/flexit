@@ -2,7 +2,7 @@
   "generator": "flexit",
   "version": 1,
   "title": "Pantry",
-  "duration": 20.1922,
+  "duration": 24.8076,
   "fps": 30,
   "bpm": 104,
   "key": "D major",
@@ -17,45 +17,68 @@
       "type": "footage",
       "start": 0,
       "dur": 4.6154,
-      "vo": null
+      "vo": null,
+      "chapter": null,
+      "title": "What's for dinner?"
     },
     {
       "id": "site",
       "type": "screen",
       "start": 4.6154,
       "dur": 3.4615,
-      "vo": null
+      "vo": null,
+      "chapter": null,
+      "title": "Meet Pantry"
     },
     {
       "id": "use",
       "type": "flow",
       "start": 8.0769,
       "dur": 5.7692,
-      "vo": null
+      "vo": null,
+      "chapter": null,
+      "title": "Type what you have"
     },
     {
       "id": "custom",
       "type": "html",
       "start": 13.8461,
       "dur": 2.8846,
-      "vo": null
+      "vo": null,
+      "chapter": null,
+      "title": null
+    },
+    {
+      "id": "growth",
+      "type": "chart",
+      "start": 16.7307,
+      "dur": 4.6154,
+      "vo": null,
+      "chapter": null,
+      "title": "Dinners planned each week"
     },
     {
       "id": "end",
       "type": "outro",
-      "start": 16.7307,
+      "start": 21.3461,
       "dur": 3.4615,
-      "vo": null
+      "vo": null,
+      "chapter": null,
+      "title": "Pantry"
     }
   ],
   "outputs": {
+    "landscape": {
+      "video": "flexit-landscape.mp4",
+      "poster": "poster-landscape.jpg"
+    },
     "vertical": {
       "video": "flexit-vertical.mp4",
       "poster": "poster-vertical.jpg"
     },
-    "landscape": {
-      "video": "flexit-landscape.mp4",
-      "poster": "poster-landscape.jpg"
+    "square": {
+      "video": "flexit-square.mp4",
+      "poster": "poster-square.jpg"
     }
   },
   "captions": null,

@@ -60,6 +60,20 @@ function flashFx(r) {
   return [L, R];
 }
 
+/** Digital glitch: short bit-crushed bursts with a pitch stutter. */
+function glitchFx(r) {
+  const n = Math.round(SR * 0.3), L = new Float32Array(n), R = new Float32Array(n);
+  let hold = 0, v = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / SR, seg = Math.floor(t / 0.045), on = seg % 3 !== 2;
+    if (i % 24 === 0) hold = (r() * 2 - 1) * 0.8 + Math.sign(Math.sin(2 * Math.PI * (180 + seg * 90) * t)) * 0.5;
+    v = on ? Math.round(hold * 6) / 6 : 0;
+    const e = Math.exp(-t / 0.14);
+    L[i] = v * e * 0.55; R[i] = (seg % 2 ? v : -v) * e * 0.55;
+  }
+  return [L, R];
+}
+
 const NOTE = (pc, oct) => 440 * Math.pow(2, (pc + 12 * oct - 57) / 12);
 const PCS = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11, 'C#': 1, 'D#': 3, 'F#': 6, 'G#': 8, 'A#': 10 };
 
@@ -78,6 +92,7 @@ export function renderSfx(events, duration, { key = 'C major', seed = 3 } = {}) 
       case 'whoosh': { const [l, rr] = whoosh(Math.max(0.25, e.dur || 0.4), r, e.kind !== 'fade'); addStereo(bus, l, rr, e.t, e.kind === 'fade' ? 0.18 : 0.3); break; }
       case 'zoom': { const [l, rr] = whoosh(0.6, r, true); addStereo(bus, l, rr, e.t, 0.16); break; }
       case 'flash': { const [l, rr] = flashFx(r); addStereo(bus, l, rr, e.t, 0.35); break; }
+      case 'glitch': { const [l, rr] = glitchFx(r); addStereo(bus, l, rr, e.t, 0.3); break; }
       case 'type': { if (e.t - lastType < 0.045) break; lastType = e.t; addPan(bus, keyTap(r, 0.5 + r() * 0.3), e.t, (r() - 0.5) * 0.3, 0.32); break; }
       case 'enter': addPan(bus, enter(r), e.t, 0, 0.5); break;
       case 'click': addPan(bus, click(r, 1), e.t, 0.1, 0.55); break;

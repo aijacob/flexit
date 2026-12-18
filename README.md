@@ -125,7 +125,14 @@ Needs Node 20+ and ffmpeg (`winget install ffmpeg`, `brew install ffmpeg`, or `a
 
 Brand colors, fonts, logo, install command and pronunciations live in `flexit.config.json`.
 
-**Scene types:** `title`, `terminal`, `code`, `screen`, `flow`, `features`, `stat`, `quote`, `footage`, `outro`, and `html` for anything custom. **Transitions:** `cut`, `fade`, `push`, `wipe`, `zoom`, `flash`, `rise`. **Tones:** `default`, `polished`, `yc-parody`, `chaotic`, `deadpan`, `cinematic`, `app-store`, `chill`. Full reference: [skills/flexit/references/timeline.md](skills/flexit/references/timeline.md).
+A few extras work on any scene:
+
+- **Charts.** `{ "type": "chart", "kind": "line", "data": [{ "label": "Mon", "value": 12 }, ...], "highlight": "Sun", "source": "npm, week 51" }` draws the line (or bars) as the narration plays, and the highlighted point lands on the word that names it.
+- **A cursor on screenshots.** `"cursor": [{ "x": 0.7, "y": 0.4, "click": true }]` on a `screen` scene glides a pointer to each spot, with a click sound and ripple.
+- **Lower thirds.** `"label": { "name": "Athul Iyju Jacob", "role": "Founder" }` slides a name tag in above the subtitles.
+- **A corner watermark.** `"look": { "watermark": true }` keeps your logo in a safe corner on every scene except the outro.
+
+**Scene types:** `title`, `terminal`, `code`, `screen`, `flow`, `features`, `stat`, `chart`, `quote`, `footage`, `outro`, and `html` for anything custom. **Transitions:** `cut`, `fade`, `push`, `wipe`, `zoom`, `flash`, `rise`, `glitch`, `rgb-split`, `zoom-blur`, `light-leak`, `clock-wipe`, `pixelate`, `checkerboard`, `flip`. **Tones:** `default`, `polished`, `yc-parody`, `chaotic`, `deadpan`, `cinematic`, `app-store`, `chill`. Full reference: [skills/flexit/references/timeline.md](skills/flexit/references/timeline.md).
 
 ## Commands
 
@@ -146,7 +153,25 @@ Brand colors, fonts, logo, install command and pronunciations live in `flexit.co
 | `flexit stock approve <file>` | Approve a stock file that is already in the folder |
 | `flexit kit` | Check `kit.json` post captions against each platform's rules and write `launch-kit.md` |
 | `flexit kit --guide` | What works on each platform now: hooks, hashtags, links, keywords |
+| `flexit thumbnail --text "hook"` | A 1280×720 YouTube thumbnail in your brand, beside a screenshot with `--image` |
+| `flexit brand save <name>` | Keep this project's colors, fonts, logo and voice as a brand; `flexit brand use <name>` applies it to another project |
+| `flexit status` | Where the project stands (brief, timeline, assets, render, checks, post copy) and the next step |
 | `flexit doctor` | What is installed, what is missing, how to fix it |
+
+### Reuse a video you already have
+
+| Command | What it does |
+|---|---|
+| `flexit cutdown talk.mp4 --to vertical` | 16:9 into 9:16, 1:1 or 4:5. `--mode blur` keeps the whole frame over a blurred copy, `crop` fills it (`--x 0.3` moves the crop), `--logo mark.png` adds a corner mark |
+| `flexit captions talk.mp4 --style karaoke` | Transcribes on your machine with Whisper, writes `.srt` and `.vtt`, and burns in `box`, `clean`, `loud` or `karaoke` captions (`--no-burn` for files only) |
+| `flexit addmusic talk.mp4 --mood chill` | Writes an original score under the video's own sound, ducked whenever someone speaks, mixed to -14 LUFS |
+
+### For agents
+
+| Command | What it does |
+|---|---|
+| `flexit skill install` | Installs the FlexIt skill for Claude Code (`--agent codex` for Codex, `--project` for this folder only) |
+| `flexit mcp` | Runs FlexIt as an MCP server over stdio for OpenCode, Cursor, Claude Desktop and others. `flexit mcp --config opencode` prints the config to paste |
 
 ## Voice, music, sound
 
@@ -158,6 +183,8 @@ Brand colors, fonts, logo, install command and pronunciations live in `flexit.co
 | `system` | Nothing. Windows SAPI, macOS `say`, or espeak-ng. |
 
 Music moods: `uplifting`, `corporate`, `chill`, `cinematic`, `energetic`, `minimal`. Each has an intro, a riser into the scene you mark `"drop": true`, a one-beat stop before the outro, and a final hit that rings out exactly at the end. Bring your own track with `"music": { "file": "track.mp3", "credit": "..." }`.
+
+Subtitle files (`captions.srt`, `captions.vtt`) are cut for reading: two lines of 42 characters at most, a second or more on screen, never longer than seven, and no line ending on a word like "the". The captions burned into the video stay short and punchy for social feeds.
 
 Sound effects follow what happens on screen (whooshes on transitions, keys on typing, clicks on cursor clicks, pops tuned to the song's key as cards land). The mix is normalised to -14 LUFS with a -1.5 dBTP ceiling.
 
@@ -193,6 +220,9 @@ The check report is posted to the job summary, the files are uploaded as an arti
 - Footage and music must be plain media files. Playlists and ffmpeg scripts, which can point ffmpeg at other files, are refused.
 - `shoot --steps` can only navigate to web pages, or to files inside the site folder you pointed it at.
 - Content fetched from websites is treated as data. The skill never runs anything it downloaded.
+- `flexit captions` transcribes on your machine. The audio is never uploaded.
+- The MCP server only reaches projects inside the folder it was started in, and it has no tools that run commands, open web pages or add stock footage. Those stay with a person at a terminal.
+- Brand profiles copy only images and fonts, and `brand use` copies them into the project so renders never read outside it.
 
 See [SECURITY.md](SECURITY.md) for the threat model and how to report a vulnerability.
 
@@ -200,7 +230,7 @@ See [SECURITY.md](SECURITY.md) for the threat model and how to report a vulnerab
 
 Inspired by [/brag](https://github.com/latent-spaces/brag) by latent-spaces, which showed how good an agent-made launch video can be. FlexIt is a separate implementation with its own renderer, audio engine and checks.
 
-Voice: [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) via [kokoro-js](https://github.com/hexgrad/kokoro). Fonts: Space Grotesk, Inter, JetBrains Mono, Instrument Serif, Bebas Neue, Archivo Black via [Fontsource](https://fontsource.org) (SIL OFL). Rendering: [Playwright](https://playwright.dev) and [FFmpeg](https://ffmpeg.org).
+Several ideas in this release, among them the newer transitions, charts drawn on the narration, reading-length subtitle cues, checks for stills and black gaps on the finished file, brand profiles, cut-downs and the MCP server, were inspired by [Agent Video Toolkit](https://github.com/digitalsamba/agent-video-toolkit) by Digital Samba (MIT). FlexIt's versions are its own code.
 
 ## License
 

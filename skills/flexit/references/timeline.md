@@ -55,10 +55,15 @@ Brand (colors, fonts, logo, url, install, handle, pronounce) lives in `flexit.co
 | `type` | one of the types below |
 | `beats` | length in music beats (default 4). At 118 bpm a beat is 0.51 s. `duration` in seconds also works; it snaps to the grid |
 | `vo` | voiceover line for this scene. The scene stretches to fit it |
-| `transition` | how this scene comes in: `cut`, `fade`, `push`, `wipe`, `zoom`, `flash`, `rise` (tone sets the default) |
+| `transition` | how this scene comes in (tone sets the default). Calm: `cut`, `fade`, `push`, `rise`, `wipe`, `zoom`. With character: `light-leak` (warm film flare), `zoom-blur`, `rgb-split`, `glitch` (with a digital stutter sound), `pixelate`, `clock-wipe`, `checkerboard` (accent tiles sweep across), `flip` (3D card turn). Use the second group once or twice per video, where the cut means something |
+| `label` | a lower third: `"Name"` or `{ "name": "Athul Iyju Jacob", "role": "Founder", "at": 0.5 }`. It slides in above the subtitles and out before the scene ends |
+| `watermark` | `false` hides the corner watermark on this scene |
+| `chapter` | starts a YouTube chapter here, with this title (only used when the video is long enough for chapters) |
 | `drop` | `true` on the reveal scene: the music drops here |
 | `poster` | `true` to use this scene's settled frame as the thumbnail |
 | `bg` | `"aura"`, `"grid"`, `"spot"`, `"solid"`, or `{ "footage": "stock/clip.mp4", "dim": 0.7 }` / `{ "image": "shots/hero.png", "dim": 0.6 }` |
+
+`look.watermark`: `true` (or `{ "position": "top-right" | "top-left" | "bottom-right" | "bottom-left", "opacity": 0.85 }`) keeps the logo, or the brand name in type when there is no logo, in a safe corner on every scene but the outro.
 
 Text fields accept light markup: `*word*` accent color, `_word_` second accent, `==word==` highlighter. `\n` forces a line break.
 
@@ -81,7 +86,7 @@ A snippet in an editor window, lines appearing in order.
 
 ### screen
 A screenshot in a frame with a slow camera move.
-`image`, `frame` (`browser` | `phone` | `none`), `url` (browser bar text), `heading`, `sub`, `focus` `{x,y,w,h}` (0 to 1 of the image) to zoom into, `scroll` (0 to 1: pan down a tall full-page shot), `highlight` `{x,y,w,h}` to ring.
+`image`, `frame` (`browser` | `phone` | `none`), `url` (browser bar text), `heading`, `sub`, `focus` `{x,y,w,h}` (0 to 1 of the image) to zoom into, `scroll` (0 to 1: pan down a tall full-page shot), `highlight` `{x,y,w,h}` to ring, `cursor` `[{ x, y, click, at }]` (0 to 1 of the image; `at` in seconds, spread evenly when left out) for a pointer that glides to each spot and clicks where `click` is true. For several screens in a row, use `flow`.
 
 ### flow
 A click-through: screenshots with a cursor that moves, clicks and types.
@@ -94,6 +99,10 @@ A click-through: screenshots with a cursor that moves, clicks and types.
 ### stat
 A number that counts up (or down with `from`). Real numbers only.
 `value`, `from`, `prefix`, `unit`, `label`, `source`.
+
+### chart
+A line or bar chart drawn as the narration plays. One point is highlighted in the accent, with its value called out; if the voiceover names its label, the highlight lands on that word. Real data only, with its `source`.
+`kind` (`line` | `bar`; bars by default up to 12 points), `data` (`[{ label, value }]` or plain numbers, 2 to 120 points), `highlight` (label or index; default the last point), `say` (word to sync the highlight to, if not the label), `prefix`, `unit`, `decimals`, `source`, `heading`, `sub`.
 
 ### quote
 A real quote from a real person who said it publicly.

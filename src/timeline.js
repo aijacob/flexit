@@ -23,8 +23,8 @@ export const STYLES = {
 };
 export const CAPTION_STYLES = { box: 'Spoken word in a solid accent box (CapCut style)', karaoke: 'Words light up as they are said', single: 'One big word at a time', pop: 'Dark pill, spoken word in accent', clean: 'Plain white with shadow', loud: 'Heavy uppercase with outline' };
 
-export const SCENE_TYPES = ['title', 'terminal', 'screen', 'flow', 'features', 'stat', 'code', 'footage', 'quote', 'outro', 'html'];
-export const TRANSITIONS = ['cut', 'fade', 'push', 'wipe', 'zoom', 'flash', 'rise'];
+export const SCENE_TYPES = ['title', 'terminal', 'screen', 'flow', 'features', 'stat', 'chart', 'code', 'footage', 'quote', 'outro', 'html'];
+export const TRANSITIONS = ['cut', 'fade', 'push', 'wipe', 'zoom', 'flash', 'rise', 'glitch', 'rgb-split', 'zoom-blur', 'light-leak', 'clock-wipe', 'pixelate', 'checkerboard', 'flip'];
 
 /** Tone presets: defaults for look, motion, music and captions. Freeform tone text still flows to the agent. */
 export const TONES = {
@@ -185,6 +185,14 @@ export function normalise(raw, { base, config = {}, configFile = null, brief = n
     if (typeof s.code === 'string' && s.code.split('\n').length > LIMITS.codeLines) errors.push(`scene ${s.id}: code is over ${LIMITS.codeLines} lines`);
     if (s.type === 'stat' && s.value == null) errors.push(`scene ${s.id}: stat needs "value"`);
     if (s.type === 'features' && !Array.isArray(s.items)) errors.push(`scene ${s.id}: features needs "items"`);
+    if (s.type === 'chart') {
+      const pts = Array.isArray(s.data) ? s.data : [];
+      if (pts.length < 2 || pts.length > 120) errors.push(`scene ${s.id}: chart needs "data" with 2 to 120 points`);
+      else if (pts.some((d) => !Number.isFinite(Number(typeof d === 'number' ? d : d?.value)))) errors.push(`scene ${s.id}: every chart point needs a numeric value`);
+      if (s.kind && !['line', 'bar'].includes(s.kind)) errors.push(`scene ${s.id}: chart kind must be "line" or "bar"`);
+    }
+    if (s.cursor != null && (!Array.isArray(s.cursor) || s.cursor.length > 20 || s.cursor.some((c) => !(c.x >= 0 && c.x <= 1 && c.y >= 0 && c.y <= 1)))) errors.push(`scene ${s.id}: cursor is a list of up to 20 points with x and y between 0 and 1`);
+    if (s.label != null && !(typeof s.label === 'string' || (s.label && typeof s.label.name === 'string'))) errors.push(`scene ${s.id}: label is text, or {name, role}`);
     if (s.vo && words(s.vo).length > 40) warnings.push(`scene ${s.id}: voiceover line is ${words(s.vo).length} words; keep lines short (under 25 words)`);
   });
   if (tl.brand.logo && !/^</.test(tl.brand.logo)) checkFile('brand logo', tl.brand.logo);
@@ -250,7 +258,9 @@ export function exampleTimeline(name = 'My Project') {
 }
 
 export function sceneText(s) {
-  const parts = [s.kicker, s.text, s.sub, s.title, s.heading, s.label, s.cta, s.caption, s.quote, s.author, s.value, s.unit];
+  const lab = s.label && typeof s.label === 'object' ? [s.label.name, s.label.role] : [s.label];
+  const parts = [s.kicker, s.text, s.sub, s.title, s.heading, ...lab, s.cta, s.caption, s.quote, s.author, s.value, s.unit, s.source];
+  if (Array.isArray(s.data)) for (const d of s.data) if (d && typeof d === 'object') parts.push(d.label);
   if (Array.isArray(s.items)) for (const it of s.items) parts.push(it.label, it.detail);
   if (Array.isArray(s.lines)) for (const l of s.lines) parts.push(typeof l === 'string' ? l : l.text);
   if (s.code) parts.push(s.code);

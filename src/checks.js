@@ -175,6 +175,7 @@ export async function runChecks(P, { browser, outputs = {}, gif = null } = {}) {
     if (size > LIMITS.x.bytes) add('error', 'size', `${fmt} is ${(size / 1048576).toFixed(0)} MB, over X's 512 MB limit`, { format: fmt });
     if (size > LIMITS.discordFree) add('info', 'size', `${fmt} is ${(size / 1048576).toFixed(1)} MB; Discord free accounts cap uploads at 10 MB`, { format: fmt });
     if (tl.duration > LIMITS.x.sec) add('warn', 'length', `${tl.duration.toFixed(0)}s is over X's 140s limit`, { format: fmt });
+    for (const q of videoQc(o.video, { duration: tl.duration, sound: tl.audio.voice.enabled || tl.audio.music.enabled })) add(q.level, q.kind, `${fmt}: ${q.msg}`, { format: fmt, fix: q.fix });
   }
   const anyVideo = Object.values(outputs)[0]?.video;
   if (anyVideo) {
@@ -199,6 +200,34 @@ export async function runChecks(P, { browser, outputs = {}, gif = null } = {}) {
   writeJSON(path.join(outDir, 'check-report.json'), report);
   fs.writeFileSync(path.join(outDir, 'check-report.md'), toMarkdown(report, tl));
   return report;
+}
+
+/**
+ * Checks on the encoded file itself, the way a viewer meets it: a picture that holds still too long,
+ * black gaps between scenes (media that never loaded), and a missing or silent soundtrack.
+ * Thresholds are set so film grain and slow background drift do not count as movement.
+ */
+export function videoQc(file, { duration = 0, sound = true, maxStill = 3.2 } = {}) {
+  const out = [];
+  const r = spawnSync(requireFfmpeg(), ['-hide_banner', '-i', file, '-vf', `freezedetect=n=0.003:d=${maxStill},blackdetect=d=0.4:pix_th=0.06`, '-af', 'volumedetect', '-f', 'null', '-'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 300000 });
+  const err = r.stderr || '';
+  const starts = [...err.matchAll(/freeze_start: ([\d.]+)/g)].map((m) => +m[1]);
+  const durs = [...err.matchAll(/freeze_duration: ([\d.]+)/g)].map((m) => +m[1]);
+  starts.forEach((st, i) => {
+    const d = durs[i] ?? Math.max(0, duration - st);
+    if (st > duration - 1.2) return; // the last frame of a video always holds
+    out.push({ level: 'warn', kind: 'still', msg: `nothing on screen moves for ${d.toFixed(1)}s from ${st.toFixed(1)}s`, fix: 'cut the scene shorter, or give it a slow push, a highlight or the next line sooner' });
+  });
+  for (const m of err.matchAll(/black_start:([\d.]+) black_end:([\d.]+)/g)) {
+    const a = +m[1], b = +m[2];
+    if (a < 0.05 || b > duration - 0.1) continue; // fade from or to black at the very ends is a choice
+    out.push({ level: 'error', kind: 'black', msg: `black for ${(b - a).toFixed(2)}s at ${a.toFixed(2)}s`, fix: 'usually media that did not load or a gap between scenes; check that scene' });
+  }
+  const hasAudio = /Stream #\d+:\d+.*Audio:/.test(err);
+  const maxV = +(err.match(/max_volume: (-?[\d.]+) dB/)?.[1] ?? NaN);
+  if (sound && !hasAudio) out.push({ level: 'error', kind: 'silent', msg: 'the video has no audio track', fix: 'render again; the mix step failed' });
+  else if (sound && Number.isFinite(maxV) && maxV < -50) out.push({ level: 'error', kind: 'silent', msg: `the soundtrack is silent (peak ${maxV} dB)`, fix: 'check the voiceover and music settings' });
+  return out;
 }
 
 function toMarkdown(r, tl) {

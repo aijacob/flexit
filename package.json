@@ -1,6 +1,6 @@
 {
   "name": "flexit-cli",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "You shipped it. Now flex it. Turn any project, site or CLI into a launch video with voiceover, music, subtitles and every social format from one command.",
   "type": "module",
   "bin": {

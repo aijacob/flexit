@@ -28,6 +28,21 @@
         "y": 0.2,
         "w": 0.7,
         "h": 0.35
+      },
+      "cursor": [
+        {
+          "x": 0.42,
+          "y": 0.41
+        },
+        {
+          "x": 0.75,
+          "y": 0.41,
+          "click": true
+        }
+      ],
+      "label": {
+        "name": "pantry.example",
+        "role": "Free during the beta"
       }
     },
     {
@@ -72,6 +87,34 @@
       "html": "<div data-in='pop' data-at='0.2' data-readable style='font: 700 80px Inter; color: var(--accent)'>3 dinners</div><div data-in='rise' data-at='0.6' data-readable style='font: 500 36px Inter; margin-top: 16px'>in under 30 minutes</div>"
     },
     {
+      "id": "growth",
+      "type": "chart",
+      "kind": "bar",
+      "beats": 8,
+      "transition": "light-leak",
+      "heading": "Dinners planned each week",
+      "data": [
+        {
+          "label": "Wk 1",
+          "value": 120
+        },
+        {
+          "label": "Wk 2",
+          "value": 210
+        },
+        {
+          "label": "Wk 3",
+          "value": 380
+        },
+        {
+          "label": "Wk 4",
+          "value": 640
+        }
+      ],
+      "highlight": "Wk 4",
+      "source": "Sample data for this demo"
+    },
+    {
       "id": "end",
       "type": "outro",
       "beats": 6,
@@ -79,5 +122,8 @@
       "cta": "pantry.example",
       "qr": true
     }
-  ]
+  ],
+  "look": {
+    "watermark": true
+  }
 }
