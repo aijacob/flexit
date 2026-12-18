@@ -101,6 +101,12 @@ export function buildKit(dir, { config = {} } = {}) {
     if (e.reply) md.push('**First reply**', '', '```text', e.reply, '```', '');
     if (e.firstComment) md.push('**First comment**', '', '```text', e.firstComment, '```', '');
     if (e.topic) md.push(`**Topic tag:** ${e.topic}`, '');
+    if (key === 'youtube' && manifest) {
+      const ch = chapters(manifest);
+      if (ch.list.length) md.push('**Chapters** (paste at the end of the description)', '', '```text', ch.list.join('\n'), '```', '');
+      else md.push(`_No chapters: ${ch.reason}._`, '');
+    }
+    if ((key === 'youtube' || key === 'youtubeShorts') && exists(path.join(dir, 'thumbnail.jpg'))) md.push('Thumbnail: `thumbnail.jpg` (1280×720).', '');
     if (pb.checklist?.length) { md.push('Checklist:'); for (const x of pb.checklist) md.push(`- [ ] ${x}`); md.push(''); }
   }
   if (kit.alt) md.push('## Alt text', '', '```text', kit.alt, '```', '');
@@ -112,6 +118,29 @@ export function buildKit(dir, { config = {} } = {}) {
   for (const i of issues) (i.level === 'error' ? log.err : i.level === 'warn' ? log.warn : log.info)(i.msg);
   log.ok(`launch-kit.md and share-copy.txt written ${issues.length ? c.dim(`(${issues.length} note${issues.length > 1 ? 's' : ''})`) : ''}`);
   return { issues, errors: issues.filter((i) => i.level === 'error').length };
+}
+
+/**
+ * YouTube chapters from the render manifest. YouTube only shows chapters when the first starts at
+ * 0:00, there are at least three, and each runs ten seconds or more, so short videos get none.
+ * Scenes with a "chapter" field start chapters; otherwise headed scenes are grouped until each is long enough.
+ */
+export function chapters(manifest) {
+  const sc = manifest?.scenes || [];
+  if (!sc.length || (manifest.duration || 0) < 30) return { list: [], reason: 'YouTube needs a video of 30 seconds or more with three chapters of 10 seconds each' };
+  const explicit = sc.some((s) => s.chapter);
+  const marks = [];
+  for (const s of sc) {
+    const name = explicit ? s.chapter : s.title;
+    if (!name) continue;
+    if (!marks.length) { marks.push({ t: 0, name }); continue; }
+    if (explicit || s.start - marks[marks.length - 1].t >= 10) marks.push({ t: s.start, name });
+  }
+  if (marks.length) marks[0].t = 0;
+  while (marks.length > 1 && manifest.duration - marks[marks.length - 1].t < 10) marks.pop();
+  const ok = marks.length >= 3 && marks.every((m, i) => (marks[i + 1]?.t ?? manifest.duration) - m.t >= 10);
+  const ts = (t) => { const s = Math.floor(t); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+  return ok ? { list: marks.map((m) => `${ts(m.t)} ${m.name}`) } : { list: [], reason: 'not enough scenes of 10 seconds or more for three chapters; add "chapter" to the scenes that start one' };
 }
 
 /** Writing guide for the platforms in the brief (or all), printed for an agent or a person. */

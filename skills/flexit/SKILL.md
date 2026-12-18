@@ -11,6 +11,10 @@ You are the director: you find the real material, choose the angle, write the sc
 
 Run the CLI as `flexit` if it is on PATH, otherwise `npx -y flexit-cli@latest`.
 
+Picking up a project from an earlier session? Run `flexit status` first: it says which step is done and what comes next.
+
+The user already has a video and wants it reused (a vertical cut, subtitles, music)? That is not this whole run: use `flexit cutdown`, `flexit captions` or `flexit addmusic` and see `references/reuse.md`.
+
 ## The run at a glance
 
 Put these on your task list so the user can follow along:
@@ -123,6 +127,16 @@ flexit voice        # voices every line, stretches scenes to fit, prints each sc
 
 If the total is over the brief's length, cut words or a scene now. Re-voicing is cached and takes seconds.
 
+Tools worth reaching for when the material calls for them (all in `references/timeline.md`):
+
+- A real number that changed over time: a `chart` scene, with `highlight` on the point the voiceover names.
+- A screenshot that needs a "click here" moment: `cursor` points on the `screen` scene.
+- A person on camera or quoted: a `label` with name and role.
+- A brand that must stay visible on a feed repost: `"look": { "watermark": true }`.
+- Transitions beyond the tone's default: one or two at most, where the cut means something (`light-leak` into the reveal, `glitch` for a fix landing). A different transition on every cut looks like a template.
+
+Never invent data for a chart. Use numbers from the project, its README or the user, and put where they came from in `source`.
+
 ## 6. Look before you render
 
 ```
@@ -163,7 +177,7 @@ Send the videos with your file-sending tool (largest-audience format first), the
 
 - which file goes where (`flexit-<format>.mp4`, its `poster-<format>.jpg` cover, `captions.srt`, `readme.gif`), and `launch-kit.md` if you wrote captions, with the one thing to remember per platform (usually where the link goes)
 - the angle, in one sentence
-- anything from the check report worth knowing
+- anything from the check report worth knowing (it also flags a picture that holds still too long and black gaps in the finished file)
 
 Then offer the cheap next moves. Each maps to one setting, so revisions are quick:
 
@@ -174,5 +188,7 @@ Then offer the cheap next moves. Each maps to one setting, so revisions are quic
 | "Different voice" | `flexit voices --say "<a line>"`, set `voice` |
 | "The ending / that line" | Edit that scene's `vo` or text, re-render |
 | "For TikTok too" | Add the platform to the brief, render `--formats vertical` |
+| "A YouTube thumbnail" | `flexit thumbnail --text "<3 to 5 words>"`, with `--image` for a product shot |
+| "Same look for my next project" | `flexit brand save <name>` here, `flexit brand use <name>` there |
 
 Never post anything anywhere yourself.

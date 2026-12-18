@@ -164,10 +164,40 @@
   const sceneLayer = el('div', 'layer', stage);
   const wipe = el('div', null, stage); wipe.id = 'wipe';
   const flash = el('div', null, stage); flash.id = 'flash';
+  // overlays for the newer transitions: a light leak, a checkerboard of tiles, glitch bands
+  const leak = el('div', null, stage); leak.id = 'leak';
+  const checker = el('div', null, stage); checker.id = 'checker';
+  const CK = { cols: F.w >= F.h ? 12 : 7 }; CK.rows = Math.ceil(CK.cols * F.h / F.w); CK.cells = [];
+  checker.style.gridTemplateColumns = `repeat(${CK.cols}, 1fr)`; checker.style.gridTemplateRows = `repeat(${CK.rows}, 1fr)`;
+  for (let r = 0; r < CK.rows; r++) for (let c = 0; c < CK.cols; c++) CK.cells.push({ n: el('i', null, checker), d: (r + c) / (CK.rows + CK.cols - 2) });
+  const glitchBands = el('div', null, stage); glitchBands.id = 'glitch';
+  const GB = Array.from({ length: 7 }, () => el('i', null, glitchBands));
+  // pixelate: an SVG filter whose tile size is set per frame
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const fx = document.createElementNS(svgNS, 'svg'); fx.setAttribute('width', '0'); fx.setAttribute('height', '0'); fx.style.position = 'absolute';
+  fx.innerHTML = '<filter id="fx-pixel" x="0" y="0" width="1" height="1"><feFlood x="0" y="0" width="1" height="1"/><feComposite width="2" height="2"/><feTile result="t"/><feComposite in="SourceGraphic" in2="t" operator="in"/><feMorphology operator="dilate" radius="1"/></filter>';
+  stage.appendChild(fx);
+  const PX = { flood: fx.querySelector('feFlood'), comp: fx.querySelectorAll('feComposite')[0], morph: fx.querySelector('feMorphology') };
+  const setPixel = (size) => { const z = Math.max(2, Math.round(size)); const h = Math.floor(z / 2); PX.flood.setAttribute('x', h - 1); PX.flood.setAttribute('y', h - 1); PX.flood.setAttribute('width', 2); PX.flood.setAttribute('height', 2); PX.comp.setAttribute('width', z); PX.comp.setAttribute('height', z); PX.morph.setAttribute('radius', h); };
   const vignette = el('div', null, stage); vignette.id = 'vignette';
   const capLayer = el('div', `cap-${D.captions.style}`, stage); capLayer.id = 'captions';
   const grainCanvas = el('canvas', null, stage); grainCanvas.id = 'grain';
   if (TL.look.scanlines) { const sl = el('div', null, stage); sl.id = 'scanlines'; }
+
+  // ---------- corner watermark (look.watermark): the brand mark in a safe corner, off on the outro ----------
+  let wmark = null;
+  if (TL.look.watermark) {
+    const wm = TL.look.watermark === true ? {} : TL.look.watermark;
+    TL.look.watermark = wm;
+    wmark = el('div', 'watermark', stage);
+    const pos = wm.position || 'top-right';
+    wmark.style[pos.includes('top') ? 'top' : 'bottom'] = (pos.includes('top') ? SAFE.top * 0.6 : (capOn ? H - SAFE.capTop + 1.5 * U : SAFE.bottom * 0.7)) + 'px';
+    wmark.style[pos.includes('left') ? 'left' : 'right'] = SAFE.x + 'px';
+    if (D.logoSvg) wmark.innerHTML = D.logoSvg;
+    else if (B.logo) img(D.assets[B.logo] || B.logo, wmark);
+    else wmark.textContent = B.name || '';
+    if (!D.logoSvg && !B.logo) wmark.classList.add('text');
+  }
 
   // ---------- registry ----------
   const events = [];
@@ -409,7 +439,7 @@
     // min-width 0: a long terminal line clips inside its window instead of pushing the row past the safe area
     if (land) { left.style.flex = '0 0 36%'; right.style.flex = '1'; right.style.minWidth = '0'; left.style.minWidth = '0'; }
     if (!s.heading) left.style.display = 'none';
-    const h = heading(s, left, { size: land ? 7.2 : F.name === 'vertical' ? 7.6 : 6.4, width: land ? CONTENT.w * 0.36 : CONTENT.w, lines: land ? 4 : 2, subSize: land ? 2.5 : F.name === 'vertical' ? 3.2 : 2.5 });
+    const h = heading(s, left, { size: (land ? 7.2 : F.name === 'vertical' ? 7.6 : 6.4) * (s.headingSize || 1), width: land ? CONTENT.w * 0.36 : CONTENT.w, lines: land ? 4 : 2, subSize: land ? 2.5 : F.name === 'vertical' ? 3.2 : 2.5 });
     return { box, left, right, h, land };
   }
 
@@ -584,6 +614,14 @@
     if (s.highlight) { ring = el('div', 'ring', view); }
     if (L.h) ctx.readable(L.h, 0.6, s.dur, s.heading);
     if (focus) ctx.event('zoom', s.dur * 0.25);
+    // Optional scripted cursor: [{x, y, click?, at?}] in image space (0..1); it glides between points.
+    const path = (s.cursor || []).map((c, i, a) => ({ x: c.x, y: c.y, click: !!c.click, at: c.at ?? 0.5 + ((s.dur - 1.2) * (i + 1)) / (a.length + 1) }));
+    let cur, rip;
+    if (path.length) {
+      cur = el('div', 'cursor-arrow', view); cur.innerHTML = CURSOR_SVG;
+      rip = el('div', 'ripple', view);
+      path.forEach((c) => { if (c.click) ctx.event('click', c.at + 0.38); });
+    }
     return (lt) => {
       headingAnim(L.h, lt);
       const a = E.outExpo(prog(lt, 0, 0.7));
@@ -601,6 +639,19 @@
         ty = Math.min(0, Math.max(viewH - imgH * sc, ty));
       }
       view.style.transform = `translate(${tx}px, ${ty}px) scale(${sc})`;
+      if (cur) {
+        let px = 0.6, py = 0.95, last = null;
+        path.forEach((c, i) => { const prev = i ? path[i - 1] : { x: 0.6, y: 0.95 }; const m = E.inOutCubic(prog(lt, c.at - 0.05, c.at + 0.35)); if (lt >= c.at - 0.05) { px = lerp(prev.x, c.x, m); py = lerp(prev.y, c.y, m); last = c; } });
+        cur.style.left = px * viewW + 'px'; cur.style.top = py * imgH + 'px';
+        cur.style.opacity = clamp((lt - 0.35) / 0.2);
+        const ct = last && last.click ? last.at + 0.38 : -9;
+        const press = prog(lt, ct - 0.06, ct) - prog(lt, ct, ct + 0.12);
+        cur.style.transform = `scale(${(1 - 0.18 * clamp(press)) / sc})`;
+        const rp = prog(lt, ct, ct + 0.5);
+        rip.style.display = rp > 0 && rp < 1 ? '' : 'none';
+        const rs = (2 + 7 * E.outCubic(rp)) * U / sc;
+        rip.style.width = rip.style.height = rs + 'px'; rip.style.left = px * viewW - rs / 2 + 'px'; rip.style.top = py * imgH - rs / 2 + 'px'; rip.style.opacity = 1 - rp;
+      }
       if (ring) {
         const hlr = s.highlight;
         ring.style.left = hlr.x * viewW + 'px'; ring.style.top = hlr.y * imgH + 'px';
@@ -608,6 +659,90 @@
         ring.style.opacity = E.outCubic(prog(lt, s.dur * 0.5, s.dur * 0.5 + 0.4));
       }
       void im;
+    };
+  };
+
+  // ---- lower third: a name and role (or any short tag) at the bottom of the content area ----
+  function lowerThird(s, host) {
+    const spec = typeof s.label === 'string' ? { name: s.label } : s.label;
+    const box = el('div', 'lower-third', host);
+    box.style.left = CONTENT.x + 'px';
+    box.style.bottom = (capOn ? H - SAFE.capTop + 1.2 * U : SAFE.bottom) + 'px';
+    el('div', 'lt-bar', box);
+    const txt = el('div', 'lt-txt', box);
+    const nm = el('div', 'lt-name', txt, spec.name);
+    const rl = spec.role ? el('div', 'lt-role', txt, spec.role) : null;
+    const at = spec.at ?? 0.5, out = Math.max(at + 1.6, s.dur - 0.45);
+    ctx.readable(nm, at + 0.4, out, spec.name);
+    if (rl) ctx.readable(rl, at + 0.55, out, spec.role);
+    return (lt) => {
+      const a = E.outExpo(prog(lt, at, at + 0.5)), b = E.inCubic(prog(lt, out, out + 0.3));
+      box.style.opacity = clamp(a * 1.4) * (1 - b);
+      box.style.transform = `translateX(${(1 - a) * -3 * U}px)`;
+      box.querySelector('.lt-bar').style.transform = `scaleY(${a})`;
+    };
+  }
+
+  // ---- chart: a line or bars drawn as the narration reaches them; one highlighted point in the accent ----
+  S.chart = (s, host) => {
+    const L = split(host, s);
+    const area = areaOf(L, s);
+    const data = (s.data || []).map((d, i) => (typeof d === 'number' ? { label: String(i + 1), value: d } : { label: String(d.label ?? i + 1), value: Number(d.value) }));
+    const n = data.length;
+    const kind = s.kind || (n > 12 ? 'line' : 'bar');
+    let hi = typeof s.highlight === 'number' ? s.highlight : data.findIndex((d) => s.highlight != null && d.label.toLowerCase() === String(s.highlight).toLowerCase());
+    if (hi < 0 || hi >= n) hi = n - 1;
+    const vals = data.map((d) => d.value);
+    const lo = Math.min(0, ...vals), top = Math.max(...vals) || 1;
+    const fmtV = (v) => (s.prefix || '') + Number(v).toLocaleString('en-US', { maximumFractionDigits: s.decimals ?? (Math.abs(v) < 10 ? 1 : 0) }) + (s.unit || '');
+    const w = area.w, h = Math.min(area.h * 0.9, w * (F.name === 'landscape' ? 0.62 : F.name === 'vertical' ? 1.2 : 0.9));
+    const wrap = el('div', 'chart', L.right); wrap.style.width = w + 'px'; wrap.style.height = h + 'px';
+    const padB = (F.name === 'vertical' ? 5 : 4.2) * U, padT = (F.name === 'vertical' ? 9 : 6.4) * U, plotH = h - padB - padT;
+    const y = (v) => padT + plotH * (1 - (v - lo) / (top - lo || 1));
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg'); svg.setAttribute('width', w); svg.setAttribute('height', h); svg.setAttribute('viewBox', `0 0 ${w} ${h}`); wrap.appendChild(svg);
+    const mk = (tag, attrs) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); svg.appendChild(e); return e; };
+    for (let g = 1; g <= 3; g++) mk('line', { x1: 0, x2: w, y1: padT + (plotH * g) / 3, y2: padT + (plotH * g) / 3, class: g === 3 ? 'base' : 'grid' });
+    const xs = data.map((_, i) => (kind === 'bar' ? (w * (i + 0.5)) / n : n === 1 ? w / 2 : (w * i) / (n - 1)));
+    // When the narration says the highlighted label or its value, the highlight lands on that word.
+    const vw = ctx.vo(s.id);
+    const key = (s.say || data[hi].label).toLowerCase().replace(/[^a-z0-9 ]/g, '').split(' ').filter((x) => x.length > 1)[0];
+    const hitW = key && vw.find((x) => x.norm.startsWith(key));
+    const drawEnd = Math.min(s.dur * 0.6, Math.max(1.2, s.dur * 0.45));
+    const hlAt = hitW ? Math.max(0.6, hitW.start - 0.1) : drawEnd + 0.1;
+    let bars = [], path, dot, len = 0;
+    if (kind === 'bar') {
+      const bw = (w / n) * 0.66;
+      bars = data.map((d, i) => mk('rect', { x: xs[i] - bw / 2, width: bw, y: y(Math.max(0, d.value)), height: Math.abs(y(d.value) - y(0)), rx: Math.min(0.6 * U, bw / 6), class: 'bar' }));
+    } else {
+      const pts = data.map((d, i) => `${xs[i].toFixed(1)},${y(d.value).toFixed(1)}`);
+      mk('path', { d: `M${pts.join(' L')} L${w},${y(lo)} L0,${y(lo)} Z`, class: 'area' });
+      path = mk('path', { d: 'M' + pts.join(' L'), class: 'line' });
+      len = path.getTotalLength();
+      path.style.strokeDasharray = len; path.style.strokeDashoffset = len;
+      dot = mk('circle', { cx: xs[hi], cy: y(data[hi].value), r: 1.1 * U, class: 'dot' });
+    }
+    // labels as HTML so the layout checks can read them
+    const showAll = kind === 'bar' && n <= (F.name === 'landscape' ? 10 : 6);
+    const xl = data.map((d, i) => { if (!showAll && i !== 0 && i !== n - 1 && i !== hi) return null; const t = el('div', 'chart-x' + (i === hi ? ' hi' : ''), wrap, d.label); t.style.left = xs[i] + 'px'; t.style.top = h - padB + 1 * U + 'px'; return t; });
+    const call = el('div', 'chart-call', wrap, fmtV(data[hi].value));
+    call.style.left = xs[hi] + 'px'; call.style.top = y(Math.max(data[hi].value, 0)) - 1.6 * U + 'px';
+    if (xs[hi] > w * 0.82) call.classList.add('right'); else if (xs[hi] < w * 0.18) call.classList.add('left');
+    const src = s.source ? el('div', 'chart-src', wrap, s.source) : null;
+    if (L.h) ctx.readable(L.h, 0.6, s.dur, s.heading);
+    ctx.readable(call, hlAt + 0.4, s.dur, call.textContent);
+    if (src) ctx.readable(src, 0.8, s.dur, s.source);
+    ctx.event('pop', hlAt);
+    return (lt) => {
+      headingAnim(L.h, lt);
+      wrap.style.opacity = clamp(lt / 0.25);
+      const dp = E.inOutCubic(prog(lt, 0.3, drawEnd));
+      if (kind === 'bar') bars.forEach((b, i) => { const q = E.outExpo(prog(dp, i / (n + 2), (i + 3) / (n + 2))); b.style.transform = `scaleY(${q})`; b.style.transformOrigin = `0 ${y(0)}px`; b.classList.toggle('hi', i === hi && lt >= hlAt); });
+      else { path.style.strokeDashoffset = len * (1 - dp); const on = lt >= hlAt; dot.style.opacity = on ? 1 : 0; dot.setAttribute('r', (1.1 + 0.5 * (1 - E.outCubic(prog(lt, hlAt, hlAt + 0.4)))) * U); }
+      xl.forEach((t) => t && (t.style.opacity = clamp((dp - 0.2) * 2)));
+      call.style.opacity = E.outCubic(prog(lt, hlAt, hlAt + 0.35));
+      call.style.transform = `translate(-50%, ${(-100 + 30 * (1 - E.outCubic(prog(lt, hlAt, hlAt + 0.4))))}%)`;
+      if (src) src.style.opacity = clamp((lt - 0.8) / 0.4);
     };
   };
 
@@ -889,30 +1024,62 @@
       node.classList.add('inv');
     }
     const build = S[s.type] || S.title;
-    const upd = build(s, cam);
+    const upd0 = build(s, cam);
+    const lab = s.label && s.type !== 'outro' ? lowerThird(s, node) : null;
+    const upd = lab ? (lt) => { upd0(lt); lab(lt); } : upd0;
     node.style.display = 'none';
     return { s, node, cam, upd, bgUpd };
   });
   curScene = null;
 
   // transition windows (seconds), centred on each cut
-  const twin = (s) => (s.transition === 'cut' ? 0 : s.transition === 'flash' ? 0.2 : Math.min(0.6, Math.max(0.36, TL.beat * 0.75)));
-  scenes.forEach((sc, i) => { if (i > 0) { const w = twin(sc.s); sc.tin = w; scenes[i - 1].tout = w; sc.tkind = sc.s.transition; if (w > 0) events.push({ type: sc.s.transition === 'flash' ? 'flash' : 'whoosh', t: sc.s.start - w / 2, scene: sc.s.id, dur: w, kind: sc.s.transition }); } });
+  const TW = { glitch: 0.34, 'rgb-split': 0.42, 'zoom-blur': 0.5, 'light-leak': 0.8, 'clock-wipe': 0.62, pixelate: 0.56, checkerboard: 0.8, flip: 0.6 };
+  const twin = (s) => (s.transition === 'cut' ? 0 : s.transition === 'flash' ? 0.2 : TW[s.transition] || Math.min(0.6, Math.max(0.36, TL.beat * 0.75)));
+  scenes.forEach((sc, i) => { if (i > 0) { const w = twin(sc.s); sc.tin = w; scenes[i - 1].tout = w; sc.tkind = sc.s.transition; if (w > 0) events.push({ type: sc.s.transition === 'flash' ? 'flash' : sc.s.transition === 'glitch' ? 'glitch' : 'whoosh', t: sc.s.start - w / 2, scene: sc.s.id, dur: w, kind: sc.s.transition }); } });
   scenes.forEach((sc) => { sc.tin = sc.tin || 0; sc.tout = sc.tout || 0; });
   // A scene that slides or fades in starts its entrances a few frames before the cut, so it
   // arrives with its content already moving instead of as an empty frame. Text leading the
   // voice by ~6 frames is normal editing; sounds tied to on-screen actions move with it.
   scenes.forEach((sc) => { sc.lead = sc.tin > 0 ? Math.min(0.2, sc.tin / 2) : 0; });
   const leadOf = (id) => scenes.find((x) => x.s.id === id)?.lead || 0;
-  const MUSIC_TIED = new Set(['impact', 'whoosh', 'flash']);
+  const MUSIC_TIED = new Set(['impact', 'whoosh', 'flash', 'glitch']);
   events.forEach((e) => { if (!MUSIC_TIED.has(e.type)) e.t = +(e.t - leadOf(e.scene)).toFixed(4); });
   readables.forEach((r) => { const l = leadOf(r.scene); r.start -= l; r.end -= l; });
   // Readability windows exclude the outgoing transition
   readables.forEach((r) => { const sc = scenes.find((x) => x.s.id === r.scene); r.end = Math.min(r.end, sc.s.start + sc.s.dur - sc.tout / 2); });
 
+  // ---- newer transitions. p runs 0..1 across the window; the cut sits at p = 0.5 ----
+  const jit = (t, k) => { const f = Math.floor(Math.round(t * TL.fps) / 2); const x = Math.sin(f * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x) - 0.5; };
+  const rgbSplit = (a) => (a > 0.05 ? `drop-shadow(${a * U}px 0 0 rgba(255,40,80,.75)) drop-shadow(${-a * U}px 0 0 rgba(40,220,255,.75))` : '');
+  function inFx(k, p, t) {
+    const q = prog(p, 0.5, 1), bell = 1 - Math.abs(p - 0.5) * 2;
+    if (k === 'glitch') return { op: p >= 0.5 ? 1 : 0, tf: `translateX(${jit(t, 1) * 6 * U * bell}px) skewX(${jit(t, 2) * 8 * bell}deg)`, filter: rgbSplit(bell * 1.4) };
+    if (k === 'rgb-split') return { op: E.inOutCubic(prog(p, 0.3, 0.8)), filter: rgbSplit(bell * 1.6), tf: `scale(${1.02 - 0.02 * E.outCubic(q)})` };
+    if (k === 'zoom-blur') return { op: E.outCubic(prog(p, 0.4, 0.75)), tf: `scale(${1.25 - 0.25 * E.outExpo(q)})`, filter: `blur(${(1 - E.outCubic(q)) * 14}px)` };
+    if (k === 'light-leak') return { op: E.inOutCubic(prog(p, 0.5, 0.72)) };
+    if (k === 'clock-wipe') { const deg = E.inOutCubic(p) * 360.5; return { mask: `conic-gradient(from 0deg at 50% 50%, #000 ${deg}deg, transparent ${deg}deg)` }; }
+    if (k === 'pixelate') return { op: p >= 0.5 ? 1 : 0, filter: bell > 0.02 ? 'url(#fx-pixel)' : '' };
+    if (k === 'checkerboard') return { op: p >= 0.5 ? 1 : 0 };
+    if (k === 'flip') return { op: p >= 0.5 ? 1 : 0, tf: `perspective(${200 * U}px) rotateY(${(1 - E.outCubic(q)) * -90}deg)` };
+    return {};
+  }
+  function outFx(k, p, t) {
+    const q = prog(p, 0, 0.5), bell = 1 - Math.abs(p - 0.5) * 2;
+    if (k === 'glitch') return { op: p < 0.5 ? 1 : 0, tf: `translateX(${jit(t, 3) * 6 * U * bell}px) skewX(${jit(t, 4) * 8 * bell}deg)`, filter: rgbSplit(bell * 1.4) };
+    if (k === 'rgb-split') return { filter: rgbSplit(bell * 1.6) };
+    if (k === 'zoom-blur') return { op: 1 - E.inCubic(prog(p, 0.25, 0.6)), tf: `scale(${1 + 0.5 * E.inCubic(q)})`, filter: `blur(${E.inCubic(q) * 16}px)` };
+    if (k === 'light-leak') return { op: 1 - E.inOutCubic(prog(p, 0.28, 0.5)) };
+    if (k === 'clock-wipe') { const deg = E.inOutCubic(p) * 360.5; return { mask: `conic-gradient(from 0deg at 50% 50%, transparent ${deg}deg, #000 ${deg}deg)` }; }
+    if (k === 'pixelate') return { op: p < 0.5 ? 1 : 0, filter: bell > 0.02 ? 'url(#fx-pixel)' : '' };
+    if (k === 'checkerboard') return { op: p < 0.5 ? 1 : 0 };
+    if (k === 'flip') return { op: p < 0.5 ? 1 : 0, tf: `perspective(${200 * U}px) rotateY(${E.inCubic(q) * 90}deg)` };
+    return {};
+  }
+
   function applyTransition(sc, t) {
     const st = sc.s.start, en = st + sc.s.dur;
-    let op = 1, tf = '', clip = '', filter = '';
+    let op = 1, tf = '', clip = '', filter = '', mask = '';
+    const T = {};
     // incoming
     if (sc.tin > 0 && t < st + sc.tin / 2) {
       const p = prog(t, st - sc.tin / 2, st + sc.tin / 2);
@@ -923,6 +1090,8 @@
       else if (k === 'zoom') { const q = prog(p, 0.45, 1); op = E.outCubic(q); tf = `scale(${0.88 + 0.12 * E.outCubic(q)})`; filter = `blur(${(1 - q) * 10}px)`; }
       else if (k === 'wipe') { op = p >= 0.5 ? 1 : 0; }
       else if (k === 'flash') { op = p >= 0.5 ? 1 : 0; tf = p >= 0.5 ? `scale(${1.06 - 0.06 * E.outCubic(prog(t, st, st + 0.3))})` : ''; }
+      else Object.assign(T, inFx(k, p, t));
+      ({ op, tf, clip, filter } = { op: T.op ?? op, tf: T.tf ?? tf, clip: T.clip ?? clip, filter: T.filter ?? filter });
     }
     // outgoing
     if (sc.tout > 0 && t > en - sc.tout / 2) {
@@ -935,7 +1104,10 @@
       else if (k === 'zoom') { const q = prog(p, 0, 0.55); op = 1 - E.inCubic(q); tf = `scale(${1 + 0.35 * E.inCubic(q)})`; filter = `blur(${q * 8}px)`; }
       else if (k === 'wipe') { op = p < 0.5 ? 1 : 0; }
       else if (k === 'flash') { op = p < 0.5 ? 1 : 0; }
+      else { const O = outFx(k, p, t); op = O.op ?? op; tf = O.tf ?? tf; filter = O.filter ?? filter; if (O.mask) T.mask = O.mask; }
     }
+    mask = T.mask || '';
+    sc.node.style.webkitMaskImage = sc.node.style.maskImage = mask;
     sc.node.style.opacity = op;
     sc.node.style.transform = tf;
     sc.node.style.clipPath = clip;
@@ -952,6 +1124,23 @@
     }
     flash.style.opacity = clamp(fl) * 0.85;
     wipe.style.transform = `translateX(${wx}%)`;
+    // light leak, checkerboard, glitch bands and pixel size for whichever cut is active
+    let lk = 0, lx = 0, ck = -1, gb = 0, px = 0;
+    for (const sc of scenes) {
+      if (!sc.tin || Math.abs(t - sc.s.start) >= sc.tin / 2) continue;
+      const p = prog(t, sc.s.start - sc.tin / 2, sc.s.start + sc.tin / 2), bell = 1 - Math.abs(p - 0.5) * 2;
+      if (sc.tkind === 'light-leak') { lk = E.inOutCubic(bell); lx = p; }
+      if (sc.tkind === 'checkerboard') ck = p;
+      if (sc.tkind === 'glitch') gb = bell;
+      if (sc.tkind === 'pixelate') px = Math.max(px, E.inOutCubic(bell));
+    }
+    leak.style.opacity = lk;
+    if (lk > 0) leak.style.backgroundPosition = `${lerp(100, 0, lx)}% 50%, ${lerp(0, 100, lx)}% 50%`;
+    checker.style.display = ck >= 0 ? 'grid' : 'none';
+    if (ck >= 0) for (const c of CK.cells) { const a = ck < 0.5 ? E.outCubic(prog(ck * 2, c.d * 0.55, c.d * 0.55 + 0.45)) : 1 - E.inCubic(prog((ck - 0.5) * 2, c.d * 0.55, c.d * 0.55 + 0.45)); c.n.style.transform = `scale(${a})`; }
+    glitchBands.style.display = gb > 0.05 ? 'block' : 'none';
+    if (gb > 0.05) GB.forEach((b, i) => { b.style.top = `${(jit(t, 10 + i) + 0.5) * 100}%`; b.style.height = `${(0.6 + Math.abs(jit(t, 20 + i)) * 4) * U}px`; b.style.transform = `translateX(${jit(t, 30 + i) * 30}%)`; b.style.opacity = gb * (0.4 + Math.abs(jit(t, 40 + i))); });
+    if (px > 0) setPixel(2 + px * 3.2 * U);
   }
 
   // ---------- captions ----------
@@ -1026,6 +1215,11 @@
       applyTransition(sc, t);
     }
     globalFx(t);
+    if (wmark) {
+      const now = scenes.find((sc) => t >= sc.s.start && t < sc.s.start + sc.s.dur);
+      const hide = !now || now.s.type === 'outro' || now.s.watermark === false;
+      wmark.style.opacity = hide ? 0 : (TL.look.watermark.opacity ?? 0.85) * clamp((t - 0.6) / 0.4);
+    }
     captions(t);
     grain(Math.floor(Math.round(t * TL.fps) / 2));
     if (pending.size) { const ps = [...pending]; pending.clear(); await Promise.all(ps); }

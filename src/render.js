@@ -8,10 +8,10 @@ import { renderMusic } from './audio/music.js';
 import { renderSfx } from './audio/sfx.js';
 import { mixdown, loadMusicFile } from './audio/mix.js';
 import { writeWav } from './audio/wav.js';
-import { buildCues, writeSrt, writeVtt, sceneWords } from './captions.js';
+import { buildCues, readingCues, writeSrt, writeVtt, sceneWords } from './captions.js';
 import { runChecks } from './checks.js';
 import { writeCredits } from './kit.js';
-import { ffmpeg, ffmpegPipe, mkdirp, log, FlexitError, cpuCount, cacheRoot, writeJSON, exists, c, probe } from './util.js';
+import { ffmpeg, ffmpegPipe, mkdirp, log, FlexitError, cpuCount, cacheRoot, writeJSON, readJSON, exists, c, probe } from './util.js';
 
 /** Load a timeline and resolve voice, timing and captions. Shared by render, preview and check. */
 export async function plan(file, opts = {}) {
@@ -172,7 +172,7 @@ export async function render(file, opts = {}) {
     const mix = await mixdown({ duration: tl.duration, music, sfx, vo, workDir, lufs: tl.audio.lufs });
 
     // 3. captions files
-    if (cues.length) { writeSrt(path.join(outDir, 'captions.srt'), cues); writeVtt(path.join(outDir, 'captions.vtt'), cues); }
+    if (cues.length) { const rc = readingCues(tl, voice.clips); writeSrt(path.join(outDir, 'captions.srt'), rc); writeVtt(path.join(outDir, 'captions.vtt'), rc); }
 
     // 4. video per format
     const workers = opts.workers || Math.max(2, Math.min(6, cpuCount() - 1));
@@ -208,7 +208,7 @@ export async function render(file, opts = {}) {
       generator: 'flexit', version: 1, title: tl.brand.name, duration: tl.duration, fps: tl.fps, bpm: tl.audio.music.bpm, key,
       voice: voice.provider ? { provider: voice.provider, voice: voice.voice } : null,
       music: tl.audio.music.enabled ? (tl.audio.music.source === 'file' ? { file: tl.audio.music.file, credit: tl.audio.music.credit } : { generated: true, mood: tl.audio.music.mood }) : null,
-      scenes: tl.scenes.map((s) => ({ id: s.id, type: s.type, start: s.start, dur: s.dur, vo: s.vo || null })),
+      scenes: tl.scenes.map((s) => ({ id: s.id, type: s.type, start: s.start, dur: s.dur, vo: s.vo || null, chapter: s.chapter || null, title: [s.heading, s.title, s.text].find((x) => typeof x === 'string' && x.trim())?.replace(/[*_=]/g, '').split('\n')[0].slice(0, 60) || null })),
       outputs: Object.fromEntries(Object.entries(outputs).map(([k, v]) => [k, { video: path.basename(v.video), poster: path.basename(v.poster) }])),
       captions: cues.length ? { srt: 'captions.srt', vtt: 'captions.vtt', cues: cues.length } : null,
       readme: gif ? { gif: 'readme.gif', mp4: 'readme.mp4' } : null,
@@ -281,3 +281,39 @@ export async function preview(file, opts = {}) {
 }
 
 export { exists, probe };
+
+/**
+ * A 1280x720 YouTube thumbnail: the hook in huge type in the brand's fonts and colors, beside a
+ * product screenshot when one is given. Built as a one-scene timeline so it shares every rule
+ * (fonts, contrast, safe area) with the video, then scaled down to the size YouTube asks for.
+ */
+export async function thumbnail(file, { text, image, frame = 'browser', out } = {}) {
+  const src = readJSON(file);
+  const base = path.dirname(path.resolve(file));
+  const first = (src.scenes || []).find((s) => s.type === 'title' && s.text);
+  const hook = String(text || first?.text || src.brand?.tagline || '').trim();
+  if (!hook) throw new FlexitError('A thumbnail needs words', 'Pass --text "three to five words", the hook a viewer should read at a glance.');
+  if (hook.split(/\s+/).length > 7) log.warn('thumbnails read best with five words or fewer');
+  const scene = image ? { type: 'screen', id: 'thumb', heading: hook, headingSize: 1.75, image, frame, beats: 8 } : { type: 'title', id: 'thumb', text: hook, size: 2.1, lines: 3, align: 'left', beats: 8 };
+  const tmp = path.join(base, '.thumbnail.json');
+  writeJSON(tmp, { ...src, formats: ['landscape'], look: { ...(src.look || {}), watermark: false }, captions: { enabled: false }, audio: { voice: { enabled: false }, music: { enabled: false } }, scenes: [scene] });
+  const dest = path.resolve(out || path.join(base, 'thumbnail.jpg'));
+  const browser = await launchBrowser();
+  try {
+    const P = await plan(tmp, { formats: ['landscape'] });
+    const html = pageHtml(P.tl, P.prep, P.extra, 'landscape');
+    const { page, context } = await openPage(browser, html, { w: 1920, h: 1080, scale: 1 });
+    const sc = await page.evaluate(() => window.FX.scenes);
+    await page.evaluate((tt) => window.FX.seek(tt), sc[0].start + sc[0].dur * 0.85);
+    const png = path.join(P.outDir, 'work', 'thumb-full.png');
+    await page.screenshot({ path: png, type: 'png' });
+    await context.close();
+    await ffmpeg(['-y', '-i', png, '-vf', 'scale=1280:720:flags=lanczos', '-q:v', '2', dest]);
+  } finally {
+    await browser.close();
+    fs.rmSync(tmp, { force: true });
+  }
+  const kb = fs.statSync(dest).size / 1024;
+  if (kb > 2048) log.warn(`thumbnail is ${kb.toFixed(0)} KB; YouTube allows 2 MB`);
+  return dest;
+}
