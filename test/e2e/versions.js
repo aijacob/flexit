@@ -46,6 +46,9 @@ for (const [id, x] of [['main', st], ['b', st.cuts.b], ['ar', st.cuts.ar]]) {
   assert.equal(x.errors, 0, `${id}: ${x.errors} check errors`);
   assert.ok(info.hasAudio && info.hasVideo && info.height === 1920 && Math.abs(info.duration - x.seconds) < 0.3, `${id}: ${info.duration}s, ${info.width}x${info.height}`);
   console.log(`${id}: ${x.seconds.toFixed(1)}s, ${x.errors} errors, ${x.warnings} warnings`);
+  const report = JSON.parse(fs.readFileSync(path.join(path.dirname(video), 'check-report.json'), 'utf8'));
+  for (const i of report.issues) if (i.level === 'warn') console.log(`  ${i.code}: ${i.msg}`);
+  assert.ok(!report.issues.some((i) => i.code === 'true-peak' || i.code === 'loudness'), `${id}: sound level`);
 }
 assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'flexit.json'), 'utf8')).voice.provider, 'recording');
 assert.match(fs.readFileSync(path.join(dir, 'cuts', 'ar', 'captions.ar.srt'), 'utf8'), /المشكلة/);
