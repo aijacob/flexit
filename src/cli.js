@@ -40,6 +40,17 @@ Reuse a video you already have
   flexit brand list | show <name>       See saved brands
   flexit status                         Where this project stands and the next step (--json)
 
+Reels: many short videos from one project
+  flexit reel hooks [--goal save] [--group belief]   Opening lines that work, with what each needs to be true
+  flexit reel new "<topic>" [--goal comment] [--length 35] [--series "name"]   Start a reel
+  flexit reel script <name>             Check the script and write script.md to read
+  flexit reel approve <name...>         Say yes to the words (needed before anything is made)
+  flexit reel tasks <name> [--scene id] What each scene needs, with exact word times (--json for agents)
+  flexit reel check <name> [--scene id] Stills and checks for a reel, or for one scene on its own
+  flexit reel render <name...> | --all  Render video and cover; --all takes every reel that is waiting
+  flexit reel export <name...> | --all  Hand finished reels to primetime (--start 2027-01-04 --time 09:00,19:30)
+  flexit reel list                      Where every reel stands and what it needs next
+
 For agents
   flexit mcp [--root dir]               Run as an MCP server over stdio (status, brief, check, preview, render, kit)
   flexit mcp --config claude|opencode   Print the client config to paste
@@ -60,7 +71,7 @@ ${c.bold('Keys')} (all optional)
 `;
 
 // Flags that never take a value, so `--draft timeline.json` keeps the file as a positional.
-const BOOL = new Set(['project', 'force', 'approved', 'dark', 'draft', 'full', 'mobile', 'quick', 'stems', 'photo', 'fast', 'example', 'guide', 'json', 'list', 'quiet', 'help', 'sheet', 'yes', 'no-burn']);
+const BOOL = new Set(['project', 'force', 'approved', 'dark', 'draft', 'full', 'mobile', 'quick', 'stems', 'photo', 'fast', 'example', 'guide', 'json', 'list', 'quiet', 'help', 'sheet', 'yes', 'no-burn', 'all', 'ai-label']);
 
 function parse(argv) {
   const args = { _: [] };
@@ -100,7 +111,7 @@ async function doctor() {
     row(true, 'browser', `${b.browserType().name()} ${b.version()}`);
     await b.close();
   } catch (e) { row(false, 'browser', `${e.message} ${e.hint || ''}`); }
-  try { await import('kokoro-js'); row(true, 'voice', 'Kokoro (local, free). First run downloads the ~90 MB model.'); }
+  try { await import('kokoro-js'); row(true, 'voice', 'Kokoro (local, free). First run downloads the voice (~310 MB) and word-timing (~95 MB) models.'); }
   catch { row(process.env.ELEVENLABS_API_KEY || process.env.OPENAI_API_KEY ? true : null, 'voice', process.env.ELEVENLABS_API_KEY ? 'ElevenLabs key set' : process.env.OPENAI_API_KEY ? 'OpenAI key set' : 'kokoro-js missing; falls back to the OS voice. Reinstall flexit-cli to get it.'); }
   row(process.env.ELEVENLABS_API_KEY ? true : null, 'elevenlabs', process.env.ELEVENLABS_API_KEY ? 'key set' : 'not set (optional)');
   row(process.env.OPENAI_API_KEY ? true : null, 'openai', process.env.OPENAI_API_KEY ? 'key set' : 'not set (optional)');
@@ -303,6 +314,7 @@ export async function main(argv) {
       log.ok(`${path.relative(process.cwd(), r.srt)}, ${path.relative(process.cwd(), r.vtt)}${r.video ? `, ${path.relative(process.cwd(), r.video)}` : ''} ${c.dim(`(${r.words} words)`)}`);
       return 0;
     }
+    case 'reel': return reelCommand(a);
     case 'status': {
       const { projectStatus, printStatus } = await import('./status.js');
       const st = projectStatus(path.resolve(a._[1] || '.'));
@@ -340,6 +352,101 @@ export async function main(argv) {
     }
     default:
       throw new FlexitError(`Unknown command "${cmd}".`, 'Run `flexit help`.');
+  }
+}
+
+const printIssue = (i) => (i.level === 'error' ? log.err : i.level === 'warn' ? log.warn : log.info)(`${i.scene ? `${i.scene}: ` : ''}${i.msg}${i.fix ? c.dim(` (${i.fix})`) : ''}`);
+const rel = (f) => path.relative(process.cwd(), f) || f;
+
+async function reelCommand(a) {
+  const R = await import('./reel/project.js');
+  const sub = a._[1] || 'list', names = a._.slice(2);
+  const one = () => { if (!names[0]) throw new FlexitError(`Usage: flexit reel ${sub} <name>`, R.reelNames().length ? `Reels here: ${R.reelNames().join(', ')}` : 'Start one with `flexit reel new "<topic>"`.'); return names[0]; };
+  /** The reels named, or with --all every one at the given stages. */
+  const pick = (stages) => { if (names.length) return names; if (!a.all) one(); return R.reelNames().filter((n) => stages.includes(R.reelStatus(n).stage)); };
+  switch (sub) {
+    case 'hooks': {
+      const { HOOKS, HOOK_GROUPS, GOALS, suggestHooks } = await import('./reel/hooks.js');
+      if (a.goal && !GOALS[a.goal]) throw new FlexitError(`Unknown goal "${a.goal}"`, `Goals: ${Object.keys(GOALS).join(', ')}`);
+      if (a.group && !HOOK_GROUPS[a.group]) throw new FlexitError(`Unknown group "${a.group}"`, `Groups: ${Object.keys(HOOK_GROUPS).join(', ')}`);
+      const list = suggestHooks({ goal: a.goal, group: a.group, count: a.limit ? +a.limit : HOOKS.length });
+      if (a.json) { console.log(JSON.stringify(list, null, 2)); return 0; }
+      for (const g of Object.keys(HOOK_GROUPS)) {
+        const mine = list.filter((h) => h.group === g);
+        if (!mine.length) continue;
+        console.log(`\n${c.bold(HOOK_GROUPS[g])} ${c.dim(g)}`);
+        for (const h of mine) console.log(`  ${c.orange(h.id.padEnd(18))} ${h.pattern}\n  ${' '.repeat(18)} ${c.dim(`"${h.example}" Needs: ${h.needs}`)}`);
+      }
+      return 0;
+    }
+    case 'new': {
+      const r = R.newReel(names.join(' '), { goal: a.goal, length: a.length, name: a.name, series: a.series, audience: a.audience });
+      log.ok(`${rel(r.script)} ${c.dim('(write the scenes, then `flexit reel script ' + r.name + '`)')}`);
+      console.log(`\nOpenings that suit this goal:`);
+      for (const h of r.hooks) console.log(`  ${c.orange(h.id.padEnd(18))} ${h.pattern}`);
+      return 0;
+    }
+    case 'script': {
+      const S = await import('./reel/script.js');
+      const r = R.openReel(one()), issues = S.lintScript(r.data);
+      fs.writeFileSync(path.join(r.dir, 'script.md'), S.scriptMarkdown(r.data, issues));
+      if (a.json) { console.log(JSON.stringify({ seconds: +S.estimateSeconds(r.data).toFixed(1), issues }, null, 2)); return issues.some((i) => i.level === 'error') ? 2 : 0; }
+      issues.forEach(printIssue);
+      const errors = issues.filter((i) => i.level === 'error').length;
+      log[errors ? 'err' : 'ok'](`${rel(path.join(r.dir, 'script.md'))} ${c.dim(`about ${S.estimateSeconds(r.data).toFixed(0)}s, ${errors} to fix, ${issues.length - errors} to consider`)}`);
+      return errors ? 2 : 0;
+    }
+    case 'approve': {
+      one();
+      let ok = true;
+      for (const n of names) ok = (await R.approveReel(n, { yes: !!a.approved })) && ok;
+      return ok ? 0 : 1;
+    }
+    case 'tasks': {
+      if (a.json) setQuiet(true);
+      const t = await R.sceneTasks(one(), { scene: a.scene });
+      if (a.json) { console.log(JSON.stringify(t, null, 2)); return 0; }
+      console.log(`\n${c.bold(t.topic)} ${c.dim(`${t.seconds.toFixed(1)}s, ${t.look.style} style`)}`);
+      for (const s of t.scenes) {
+        console.log(`\n${s.done ? c.green('✓') : c.yellow('·')} ${c.bold(s.scene)} ${c.dim(`${s.position}, ${s.seconds.toFixed(2)}s → ${s.write}`)}\n  says  ${s.vo}\n  show  ${s.show || c.dim('(not said in the script)')}`);
+        console.log(`  words ${c.dim(s.words.map(([w, x]) => `${w} ${x.toFixed(2)}`).join('  '))}`);
+      }
+      return 0;
+    }
+    case 'check': {
+      const n = one(), r = a.scene ? await R.checkScene(n, a.scene) : await R.checkReel(n);
+      r.report.issues.filter((i) => i.level !== 'info').forEach((i) => printIssue({ ...i, scene: null, msg: `${i.code}${i.format ? ` [${i.format}]` : ''}: ${i.msg}` }));
+      if (r.missing?.length) log.info(`plain text stands in for: ${r.missing.join(', ')}`);
+      if (r.designed === false) log.info('this scene has no file yet; plain text stands in');
+      log[r.report.errors ? 'err' : 'ok'](`${r.report.errors} errors, ${r.report.warnings} warnings, ${r.seconds.toFixed(1)}s. Look at ${r.sheets.map(rel).join(', ')}`);
+      return r.report.errors ? 2 : 0;
+    }
+    case 'render': {
+      const list = pick(['render', 'checks']);
+      if (!list.length) { log.ok('Nothing is waiting to render. `flexit reel list` shows what each reel needs.'); return 0; }
+      const out = await R.renderBatch(list, { draft: !!a.draft, workers: a.workers ? +a.workers : undefined });
+      console.log('');
+      for (const r of out) console.log(r.failed ? `${c.red('✗')} ${r.name.padEnd(28)} ${r.failed}` : `${r.errors ? c.red('✗') : c.green('✓')} ${r.name.padEnd(28)} ${r.seconds.toFixed(1)}s video ${c.dim(`made in ${r.took.toFixed(0)}s, ${r.errors} errors, ${r.warnings} warnings`)}`);
+      return out.some((r) => r.failed || r.errors) ? 2 : 0;
+    }
+    case 'export': {
+      const { exportReels } = await import('./reel/handoff.js');
+      const list = pick(['ready', 'exported']);
+      const r = exportReels(list, { start: typeof a.start === 'string' ? a.start : undefined, times: typeof a.time === 'string' ? a.time.split(',') : undefined, aiLabel: !!a['ai-label'] });
+      for (const s of r.skipped) log.info(`skipped ${s}: primetime cannot post this video there`);
+      log.ok(`${rel(r.csv)} and primetime.json ${c.dim(`(${r.posts.length} posts from ${list.length} reel${list.length === 1 ? '' : 's'})`)}`);
+      log.info(`next: primetime import ${rel(r.csv)} --dry-run, then again with --approval required`);
+      if (r.ai) log.info('the CSV cannot carry the AI-content label; send primetime.json through schedule_batch, or set the label in primetime');
+      return 0;
+    }
+    case 'list': {
+      const rows = R.reelNames().map((n) => R.reelStatus(n));
+      if (a.json) { console.log(JSON.stringify(rows, null, 2)); return 0; }
+      if (!rows.length) { log.info('No reels yet. Start one with `flexit reel new "<topic>"`.'); return 0; }
+      for (const r of rows) console.log(`${c.bold(r.name.padEnd(30))} ${(r.stage === 'ready' || r.stage === 'exported' ? c.green : c.yellow)(r.stage.padEnd(10))} ${c.dim(r.next)}`);
+      return 0;
+    }
+    default: throw new FlexitError(`Unknown "flexit reel ${sub}"`, 'Use hooks, new, script, approve, tasks, check, render, export or list.');
   }
 }
 

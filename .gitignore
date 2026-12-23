@@ -1,6 +1,12 @@
 node_modules/
 **/flexit/work/
 **/flexit/preview/
+**/flexit/reels/*/work/
+**/flexit/reels/*/preview/
+**/flexit/reels/primetime.*
+examples/reels/flexit/reels/*/*.mp4
+examples/reels/flexit/reels/*/*.jpg
+examples/reels/flexit/reels/*/state.json
 examples/*/flexit/*.mp4
 examples/*/flexit/*.jpg
 examples/*/flexit/*.gif

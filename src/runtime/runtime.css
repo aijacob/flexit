@@ -104,7 +104,7 @@ body { -webkit-font-smoothing: antialiased; text-rendering: geometricPrecision; 
 /* ---------- Outro ---------- */
 .logo { display: flex; align-items: center; justify-content: center; }
 .logo img, .logo svg { max-height: calc(var(--u) * 14); max-width: calc(var(--u) * 50); display: block; }
-.wordmark { font-family: var(--display), sans-serif; font-weight: var(--display-weight); letter-spacing: var(--display-track); font-size: calc(var(--u) * 13); line-height: .95; }
+.wordmark { color: var(--fg); font-family: var(--display), sans-serif; font-weight: var(--display-weight); letter-spacing: var(--display-track); font-size: calc(var(--u) * 13); line-height: .95; }
 .cta { margin-top: calc(var(--u) * 3.6); display: inline-flex; align-items: center; gap: calc(var(--u) * 1.6); padding: calc(var(--u) * 1.7) calc(var(--u) * 3); border-radius: 999px; background: var(--accent); color: var(--on-accent); font-family: var(--mono), monospace; font-size: calc(var(--u) * 3); font-weight: 600; white-space: nowrap; }
 .cta.ghost { background: transparent; color: var(--fg); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--fg) 30%, transparent); }
 .handle { margin-top: calc(var(--u) * 2.4); font-family: var(--mono), monospace; font-size: calc(var(--u) * 2.4); color: var(--muted); }
@@ -226,3 +226,63 @@ body { -webkit-font-smoothing: antialiased; text-rendering: geometricPrecision; 
 .watermark { position: absolute; z-index: 40; height: calc(var(--u) * 3.6); opacity: 0; pointer-events: none; display: flex; align-items: center; }
 .watermark svg, .watermark img { height: 100%; width: auto; }
 .watermark.text { font-family: var(--display), sans-serif; font-weight: 600; font-size: calc(var(--u) * 2.4); color: var(--fg); height: auto; }
+
+/* ---------- Explainer scenes (slam, strike, compare, path, chat). --k shrinks a whole scene to fit. ---------- */
+.slam { position: absolute; left: 0; right: 0; margin: 0 auto; text-align: center; line-height: .98; }
+.style-kinetic .content.center .slam, .style-editorial .content.center .slam { text-align: left; margin: 0; transform-origin: 0 50%; }
+.strike { gap: calc(var(--u) * 5); }
+.strike .st-wrong .w { position: relative; }
+.st-bar { position: absolute; left: -.04em; right: -.3em; top: 54%; height: .09em; background: var(--accent); transform: scaleX(0); transform-origin: 0 50%; }
+.cmp-wrap, .path-wrap { width: 100%; }
+.cmp-head { margin-bottom: calc(var(--u) * 4.4); }
+.cmp { display: grid; grid-template-columns: 1fr; gap: calc(var(--u) * 3 * var(--k, 1)); width: 100%; }
+.cmp.wide { grid-template-columns: 1fr 1fr; }
+.cmp-side { padding: calc(var(--u) * 4 * var(--k, 1)) calc(var(--u) * 4.2 * var(--k, 1)); border-radius: calc(var(--u) * 2.2); background: var(--surface); color: var(--fg); }
+.cmp-side.is-right { background: var(--accent); color: var(--on-accent); }
+.cmp-title { font-family: var(--display), sans-serif; font-weight: var(--display-weight); letter-spacing: var(--display-track); font-size: calc(var(--u) * 6.6 * var(--k, 1) * var(--display-scale, 1)); line-height: 1.05; }
+.cmp-item { display: flex; align-items: flex-start; gap: .42em; margin-top: calc(var(--u) * 1.9 * var(--k, 1)); font-family: var(--body), sans-serif; font-weight: 550; font-size: calc(var(--u) * 4.3 * var(--k, 1)); line-height: 1.25; }
+.cmp-mark { flex: none; width: 1em; height: 1em; margin-top: .13em; display: block; }
+.cmp-mark svg { width: 100%; height: 100%; display: block; }
+.cmp-mark.dot { width: .4em; height: .4em; margin: .45em .1em 0; border-radius: 50%; background: currentColor; }
+.is-left .cmp-mark { color: var(--muted); }
+.cmp-side.dim .cmp-title, .cmp-side.dim .cmp-item { color: var(--muted); }
+.fmt-landscape .cmp-title, .fmt-square .cmp-title { font-size: calc(var(--u) * 5 * var(--k, 1) * var(--display-scale, 1)); }
+.fmt-landscape .cmp-item, .fmt-square .cmp-item { font-size: calc(var(--u) * 3.1 * var(--k, 1)); }
+.path { position: relative; display: flex; flex-direction: column; gap: calc(var(--u) * 5 * var(--k, 1)); }
+.path.wide { flex-direction: row; gap: calc(var(--u) * 5 * var(--k, 1)); }
+.path-rail, .path-run { position: absolute; display: block; width: calc(var(--u) * .5); margin-left: calc(var(--u) * -.25); background: color-mix(in srgb, var(--fg) 16%, transparent); }
+.path-run { background: var(--accent); transform: scaleY(0); transform-origin: 50% 0; }
+.path.wide .path-rail, .path.wide .path-run { height: calc(var(--u) * .5); margin: calc(var(--u) * -.25) 0 0; }
+.path.wide .path-run { transform: scaleX(0); transform-origin: 0 50%; }
+.path-row { position: relative; display: flex; align-items: center; gap: calc(var(--u) * 3.6); }
+.path.wide .path-row { flex: 1; flex-direction: column; align-items: flex-start; }
+.path-dot { flex: none; width: calc(var(--u) * 9 * var(--k, 1)); height: calc(var(--u) * 9 * var(--k, 1)); border-radius: 50%; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--fg) 14%, var(--bg)); color: var(--muted); font-family: var(--display), sans-serif; font-size: calc(var(--u) * 4.4 * var(--k, 1)); }
+.path-dot b { font-weight: var(--display-weight); }
+.path-dot.on { background: var(--accent); color: var(--on-accent); }
+.path-lab { font-family: var(--display), sans-serif; font-weight: var(--display-weight); letter-spacing: var(--display-track); font-size: calc(var(--u) * 6.6 * var(--k, 1) * var(--display-scale, 1)); line-height: 1.06; color: var(--fg); }
+.path-det { font-size: calc(var(--u) * 3.9 * var(--k, 1)); margin-top: calc(var(--u) * .9); }
+.fmt-landscape .path-lab { font-size: calc(var(--u) * 4.8 * var(--k, 1) * var(--display-scale, 1)); } .fmt-landscape .path-det { font-size: calc(var(--u) * 2.8 * var(--k, 1)); }
+.chat { width: 100%; display: flex; flex-direction: column; gap: calc(var(--u) * 2.6 * var(--k, 1)); }
+.chat-title { font-size: calc(var(--u) * 3.4); text-align: center; }
+.chat-row { position: relative; display: flex; }
+.chat-row.me { justify-content: flex-end; }
+.bubble { max-width: 82%; padding: calc(var(--u) * 2.5 * var(--k, 1)) calc(var(--u) * 3.4 * var(--k, 1)); border-radius: calc(var(--u) * 4); font-family: var(--body), sans-serif; font-weight: 550; font-size: calc(var(--u) * 4.7 * var(--k, 1)); line-height: 1.28; background: color-mix(in srgb, var(--fg) 13%, var(--bg)); color: var(--fg); border-bottom-left-radius: calc(var(--u) * 1); transform-origin: 0 100%; }
+.me .bubble { background: var(--accent); color: var(--on-accent); border-radius: calc(var(--u) * 4); border-bottom-right-radius: calc(var(--u) * 1); transform-origin: 100% 100%; }
+.dots { position: absolute; bottom: 0; left: 0; display: flex; gap: calc(var(--u) * 1); padding: calc(var(--u) * 2.4) calc(var(--u) * 3); border-radius: calc(var(--u) * 4); background: color-mix(in srgb, var(--fg) 13%, var(--bg)); }
+.me .dots { left: auto; right: 0; }
+.dots i { width: calc(var(--u) * 1.5); height: calc(var(--u) * 1.5); border-radius: 50%; background: var(--fg); }
+.fmt-landscape .bubble { font-size: calc(var(--u) * 3.6 * var(--k, 1)); max-width: 60%; }
+.style-brutal .cmp-side, .style-brutal .bubble { border: 3px solid var(--fg); border-radius: 0; }
+.style-brutal .path-dot { border-radius: 0; border: 3px solid var(--fg); }
+.style-kinetic .cmp-side { border-radius: 0; } .style-terminal .cmp-side, .style-terminal .bubble, .style-terminal .path-dot { border-radius: 0; }
+.style-editorial .cmp-side { border-radius: 0; } .style-editorial .cmp-side.is-left { background: transparent; border-top: 2px solid var(--fg); }
+/* reels are watched on a phone: supporting text runs larger in tight pacing */
+.fmt-vertical.pace-tight .stat-lab { font-size: calc(var(--u) * 5.8); }
+.fmt-vertical.pace-tight .handle { font-size: calc(var(--u) * 3.6); }
+.fmt-vertical.pace-tight .t-sub { font-size: calc(var(--u) * 5); }
+/* captions on a light background, and on a scene flipped to the accent colour */
+.light .cap-clean .cap, .light .cap-box .cap, .light .cap-karaoke .cap, .light .cap-loud .cap, .light .cap-single .cap { color: var(--fg); -webkit-text-stroke-color: var(--bg); text-shadow: 0 0 .3em var(--bg), 0 0 .7em var(--bg); }
+#captions.inv .cap { color: var(--on-accent); -webkit-text-stroke: 0; text-shadow: none; }
+#captions.inv.cap-pop .cap { color: #fff; }
+#captions.inv:not(.cap-pop) .cw.on { color: var(--on-accent); }
+#captions.inv.cap-box .cw.on { background: var(--on-accent); color: var(--accent); }

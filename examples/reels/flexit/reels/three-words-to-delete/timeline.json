@@ -1,0 +1,71 @@
+{
+  "$comment": "Built by `flexit reel`. Edit script.json and scenes/*.json instead.",
+  "title": "Three words to delete from your website",
+  "tone": "default",
+  "pacing": "tight",
+  "formats": [
+    "vertical"
+  ],
+  "look": {
+    "transition": "cut",
+    "style": "studio"
+  },
+  "audio": {
+    "voice": {
+      "enabled": true
+    },
+    "music": {
+      "seed": 50667,
+      "mood": "corporate"
+    }
+  },
+  "captions": {
+    "style": "box"
+  },
+  "poster": {
+    "scene": "hook"
+  },
+  "scenes": [
+    {
+      "type": "title",
+      "sync": true,
+      "align": "left",
+      "text": "Delete these *three words* from your website.",
+      "size": 1.15,
+      "id": "hook",
+      "vo": "Delete these three words from your website."
+    },
+    {
+      "type": "strike",
+      "wrong": "Solutions",
+      "right": "We fix *slow* websites.",
+      "say": "Say",
+      "id": "one",
+      "vo": "Solutions. Say what you actually fix."
+    },
+    {
+      "type": "strike",
+      "wrong": "Passionate",
+      "right": "We never use *templates*.",
+      "say": "Say",
+      "id": "two",
+      "vo": "Passionate. Say what you refuse to do."
+    },
+    {
+      "type": "strike",
+      "wrong": "Quality",
+      "right": "Two people *check* every page.",
+      "say": "Say",
+      "id": "three",
+      "vo": "Quality. Say how you check it."
+    },
+    {
+      "type": "outro",
+      "text": "Old Port",
+      "cta": "Save this",
+      "handle": "@oldport",
+      "id": "end",
+      "vo": "Save this before your next rewrite."
+    }
+  ]
+}

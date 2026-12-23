@@ -23,7 +23,7 @@ export const STYLES = {
 };
 export const CAPTION_STYLES = { box: 'Spoken word in a solid accent box (CapCut style)', karaoke: 'Words light up as they are said', single: 'One big word at a time', pop: 'Dark pill, spoken word in accent', clean: 'Plain white with shadow', loud: 'Heavy uppercase with outline' };
 
-export const SCENE_TYPES = ['title', 'terminal', 'screen', 'flow', 'features', 'stat', 'chart', 'code', 'footage', 'quote', 'outro', 'html'];
+export const SCENE_TYPES = ['title', 'terminal', 'screen', 'flow', 'features', 'stat', 'chart', 'code', 'footage', 'quote', 'slam', 'strike', 'compare', 'path', 'chat', 'outro', 'html'];
 export const TRANSITIONS = ['cut', 'fade', 'push', 'wipe', 'zoom', 'flash', 'rise', 'glitch', 'rgb-split', 'zoom-blur', 'light-leak', 'clock-wipe', 'pixelate', 'checkerboard', 'flip'];
 
 /** Tone presets: defaults for look, motion, music and captions. Freeform tone text still flows to the agent. */
@@ -37,6 +37,9 @@ export const TONES = {
   'app-store': { mood: 'corporate', bpm: 112, display: 'Inter', body: 'Inter', transition: 'push', bg: 'solid', grain: 0.0, caption: 'pop', voice: 'af_heart', speed: 1.08 },
   chill: { mood: 'chill', bpm: 88, display: 'Space Grotesk', body: 'Inter', transition: 'fade', bg: 'aura', grain: 0.03, caption: 'clean', voice: 'af_heart', speed: 1.0 },
 };
+
+/** Seconds before and after each spoken line, and how much of a beat cuts snap to. */
+export const PACING = { normal: { lead: 0.25, tail: 0.45, grid: 1 }, tight: { lead: 0.08, tail: 0.16, grid: 0.5 } };
 
 export const DEFAULT_COLORS = { bg: '#0C0B10', fg: '#F6F3EC', accent: '#FF5B1F', accent2: '#B8F35A', muted: '#9A96A6', surface: '#17151D' };
 
@@ -137,6 +140,7 @@ export function normalise(raw, { base, config = {}, configFile = null, brief = n
       model: vcfg.model || null,
       instructions: vcfg.instructions || null,
       quality: vcfg.quality || 'high',
+      timing: vcfg.timing || 'exact',
       toneVoice: tone.voice,
     },
     music: {
@@ -162,6 +166,10 @@ export function normalise(raw, { base, config = {}, configFile = null, brief = n
   const styleLook = styleName !== 'studio' ? { bg: style.bg, grain: style.grain, ...(style.transition ? { transition: style.transition } : {}) } : {};
   tl.look = { bg: tone.bg, grain: tone.grain, transition: tone.transition, ...styleLook, ...(config.look || {}), ...(tl.look || {}), style: styleName, flip: !!style.flip, scanlines: !!style.scanlines };
 
+  // Pacing: "tight" follows the voice with no dead air (short-form reels); "normal" lets scenes breathe.
+  tl.pacing = tl.pacing || 'normal';
+  if (!PACING[tl.pacing]) errors.push(`unknown pacing "${tl.pacing}" (${Object.keys(PACING).join(', ')})`);
+
   // Scenes
   if (!Array.isArray(tl.scenes) || tl.scenes.length === 0) errors.push('timeline needs a non-empty "scenes" array');
   const ids = new Set();
@@ -173,7 +181,7 @@ export function normalise(raw, { base, config = {}, configFile = null, brief = n
     if (s.transition && !TRANSITIONS.includes(s.transition)) errors.push(`scene ${s.id}: unknown transition "${s.transition}"`);
     if (i > 0 && !s.transition) s.transition = tl.look.transition;
     if (i === 0) s.transition = 'cut';
-    if (s.beats == null && s.duration == null) s.beats = 4;
+    if (s.beats == null && s.duration == null) s.beats = tl.pacing === 'tight' && s.vo && tl.audio.voice.enabled ? 1 : 4;
     for (const [label, ref] of fileRefs(s)) checkFile(`scene ${s.id}${label}`, ref);
     if (s.type === 'flow' && (!Array.isArray(s.steps) || !s.steps.length)) errors.push(`scene ${s.id}: flow needs "steps"`);
     if (s.beats != null && (!(s.beats > 0) || s.beats > LIMITS.beatsPerScene)) errors.push(`scene ${s.id}: beats must be between 1 and ${LIMITS.beatsPerScene}`);
@@ -191,6 +199,7 @@ export function normalise(raw, { base, config = {}, configFile = null, brief = n
       else if (pts.some((d) => !Number.isFinite(Number(typeof d === 'number' ? d : d?.value)))) errors.push(`scene ${s.id}: every chart point needs a numeric value`);
       if (s.kind && !['line', 'bar'].includes(s.kind)) errors.push(`scene ${s.id}: chart kind must be "line" or "bar"`);
     }
+    errors.push(...reelSceneErrors(s));
     if (s.cursor != null && (!Array.isArray(s.cursor) || s.cursor.length > 20 || s.cursor.some((c) => !(c.x >= 0 && c.x <= 1 && c.y >= 0 && c.y <= 1)))) errors.push(`scene ${s.id}: cursor is a list of up to 20 points with x and y between 0 and 1`);
     if (s.label != null && !(typeof s.label === 'string' || (s.label && typeof s.label.name === 'string'))) errors.push(`scene ${s.id}: label is text, or {name, role}`);
     if (s.vo && words(s.vo).length > 40) warnings.push(`scene ${s.id}: voiceover line is ${words(s.vo).length} words; keep lines short (under 25 words)`);
@@ -217,13 +226,13 @@ export function resolveTiming(tl, voDur = {}) {
   const beat = 60 / tl.audio.music.bpm;
   const notes = [];
   let t = 0;
-  const VO_LEAD = 0.25, VO_TAIL = 0.45;
+  const { lead: VO_LEAD, tail: VO_TAIL, grid } = PACING[tl.pacing] || PACING.normal;
   for (const s of tl.scenes) {
     let dur = s.duration != null ? s.duration : s.beats * beat;
-    let beats = Math.max(1, Math.round(dur / beat));
+    let beats = Math.max(1, Math.round(dur / beat / grid) * grid);
     const need = voDur[s.id] ? VO_LEAD + voDur[s.id] + VO_TAIL : 0;
     if (need > beats * beat) {
-      const nb = Math.ceil(need / beat);
+      const nb = Math.ceil(need / beat / grid - 1e-6) * grid;
       notes.push(`scene ${s.id}: stretched ${beats}→${nb} beats to fit its voiceover (${voDur[s.id].toFixed(2)}s)`);
       beats = nb;
     }
@@ -238,6 +247,21 @@ export function resolveTiming(tl, voDur = {}) {
   tl.frames = Math.round(tl.duration * tl.fps);
   tl.beat = beat;
   return notes;
+}
+
+/** Fields the explainer scenes need (slam, strike, compare, path, chat). */
+function reelSceneErrors(s) {
+  const e = [], bad = (m) => e.push(`scene ${s.id}: ${m}`);
+  const text = (v) => typeof v === 'string' && v.trim().length > 0;
+  if (s.type === 'slam' && !(Array.isArray(s.parts) && s.parts.length && s.parts.length <= LIMITS.items && s.parts.every(text))) bad(`slam needs "parts", 1 to ${LIMITS.items} short phrases`);
+  if (s.type === 'strike' && !(text(s.wrong) && text(s.right))) bad('strike needs "wrong" and "right" text');
+  if (s.type === 'compare') for (const k of ['left', 'right']) {
+    const v = s[k];
+    if (!v || !text(v.title) || !Array.isArray(v.items || []) || (v.items || []).length > 4 || !(v.items || []).every(text)) bad(`compare needs "${k}": { "title", "items" } with up to 4 short items`);
+  }
+  if (s.type === 'path' && !(Array.isArray(s.items) && s.items.length >= 2 && s.items.length <= 5 && s.items.every((it) => it && text(it.label)))) bad('path needs 2 to 5 "items", each with a "label"');
+  if (s.type === 'chat' && !(Array.isArray(s.messages) && s.messages.length && s.messages.length <= 6 && s.messages.every((m) => m && text(m.text) && [undefined, 'me', 'them'].includes(m.from)))) bad('chat needs 1 to 6 "messages": { "from": "me" | "them", "text" }');
+  return e;
 }
 
 export function exampleTimeline(name = 'My Project') {
@@ -260,6 +284,10 @@ export function exampleTimeline(name = 'My Project') {
 export function sceneText(s) {
   const lab = s.label && typeof s.label === 'object' ? [s.label.name, s.label.role] : [s.label];
   const parts = [s.kicker, s.text, s.sub, s.title, s.heading, ...lab, s.cta, s.caption, s.quote, s.author, s.value, s.unit, s.source];
+  parts.push(s.wrong, s.right && typeof s.right === 'string' ? s.right : null);
+  for (const side of [s.left, s.right]) if (side && typeof side === 'object') parts.push(side.title, ...(side.items || []));
+  if (Array.isArray(s.parts)) parts.push(...s.parts);
+  if (Array.isArray(s.messages)) for (const m of s.messages) parts.push(m.text);
   if (Array.isArray(s.data)) for (const d of s.data) if (d && typeof d === 'object') parts.push(d.label);
   if (Array.isArray(s.items)) for (const it of s.items) parts.push(it.label, it.detail);
   if (Array.isArray(s.lines)) for (const l of s.lines) parts.push(typeof l === 'string' ? l : l.text);

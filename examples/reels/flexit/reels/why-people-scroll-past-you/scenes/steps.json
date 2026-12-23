@@ -1,0 +1,1 @@
+{ "type": "path", "items": [ { "label": "Name the problem", "say": "Name" }, { "label": "Say the cost", "say": "Say" }, { "label": "Show the way out", "say": "show" } ] }

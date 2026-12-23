@@ -1,0 +1,76 @@
+{
+  "generator": "flexit",
+  "version": 1,
+  "title": "Old Port",
+  "duration": 13.7288,
+  "fps": 30,
+  "bpm": 118,
+  "key": "C major",
+  "voice": {
+    "provider": "kokoro",
+    "voice": "af_heart"
+  },
+  "music": {
+    "generated": true,
+    "mood": "corporate"
+  },
+  "scenes": [
+    {
+      "id": "hook",
+      "type": "title",
+      "start": 0,
+      "dur": 2.5424,
+      "vo": "Delete these three words from your website.",
+      "chapter": null,
+      "title": "Delete these three words from your website."
+    },
+    {
+      "id": "one",
+      "type": "strike",
+      "start": 2.5424,
+      "dur": 2.7966,
+      "vo": "Solutions. Say what you actually fix.",
+      "chapter": null,
+      "title": null
+    },
+    {
+      "id": "two",
+      "type": "strike",
+      "start": 5.339,
+      "dur": 2.7966,
+      "vo": "Passionate. Say what you refuse to do.",
+      "chapter": null,
+      "title": null
+    },
+    {
+      "id": "three",
+      "type": "strike",
+      "start": 8.1356,
+      "dur": 3.0508,
+      "vo": "Quality. Say how you check it.",
+      "chapter": null,
+      "title": null
+    },
+    {
+      "id": "end",
+      "type": "outro",
+      "start": 11.1864,
+      "dur": 2.5424,
+      "vo": "Save this before your next rewrite.",
+      "chapter": null,
+      "title": "Old Port"
+    }
+  ],
+  "outputs": {
+    "vertical": {
+      "video": "three-words-to-delete-vertical.mp4",
+      "poster": "poster-vertical.jpg"
+    }
+  },
+  "captions": {
+    "srt": "captions.srt",
+    "vtt": "captions.vtt",
+    "cues": 7
+  },
+  "readme": null
+}

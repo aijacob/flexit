@@ -11,7 +11,7 @@ import { FlexitError, readJSON, writeJSON, exists, mkdirp, log, c } from './util
 import { isInside } from './safety.js';
 
 /** The keys a brand carries. Name, URL, tagline and install line stay with each project. */
-export const BRAND_KEYS = ['colors', 'fonts', 'logo', 'voice', 'pronounce', 'look', 'music', 'allow', 'captions'];
+export const BRAND_KEYS = ['colors', 'fonts', 'logo', 'voice', 'pronounce', 'look', 'music', 'allow', 'captions', 'reel'];
 const FILE_EXT = /\.(svg|png|jpe?g|webp|woff2?|ttf|otf)$/i;
 const MAX_FILE = 10 * 1048576;
 

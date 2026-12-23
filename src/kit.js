@@ -5,7 +5,7 @@ import { readJSON, exists, FlexitError, log, c } from './util.js';
 import { scan } from './redact.js';
 import { PLAYBOOKS, ALIASES, RESEARCHED, entry, fullText, lintPlatform } from './playbooks.js';
 
-const SLOP = [/excited to (share|announce)/i, /game[- ]?changer/i, /revolutioni[sz]e/i, /\bstreamline/i, /\bunlock\b/i, /supercharge/i, /\belevate\b/i, /\bseamless(ly)?\b/i, /\bdelve\b/i, /\bleverage\b/i, /cutting[- ]edge/i, /in today's (fast-paced|digital)/i, /\bempower/i, /\bharness the power/i, /🚀/u];
+export const SLOP = [/excited to (share|announce)/i, /game[- ]?changer/i, /revolutioni[sz]e/i, /\bstreamline/i, /\bunlock\b/i, /supercharge/i, /\belevate\b/i, /\bseamless(ly)?\b/i, /\bdelve\b/i, /\bleverage\b/i, /cutting[- ]edge/i, /in today's (fast-paced|digital)/i, /\bempower/i, /\bharness the power/i, /🚀/u];
 const URL_RE = /https?:\/\/\S+/g;
 const xLen = (s) => s.replace(URL_RE, 'x'.repeat(23)).length; // X counts every link as 23 characters
 

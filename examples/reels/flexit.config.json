@@ -1,0 +1,9 @@
+{
+  "name": "Old Port",
+  "tagline": "Brand strategy and design",
+  "url": "oldport.ae",
+  "handle": "@oldport",
+  "colors": { "bg": "#0F1B2D", "fg": "#F7F3E9", "accent": "#F2B33D", "accent2": "#7CC6BF", "muted": "#A9B4C4", "surface": "#1B2A40" },
+  "voice": { "provider": "auto" },
+  "reel": { "style": "studio", "captions": "box", "formats": ["vertical"], "series": "Say it better", "music": { "mood": "corporate" } }
+}

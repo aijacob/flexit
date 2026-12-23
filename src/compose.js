@@ -115,7 +115,7 @@ export function pageHtml(tl, prep, extra, fmtName) {
   const css = fs.readFileSync(path.join(runtimeDir, 'runtime.css'), 'utf8');
   const js = fs.readFileSync(path.join(runtimeDir, 'runtime.js'), 'utf8');
   const timeline = {
-    tone: tl.tone, fps: tl.fps, beat: tl.beat, duration: tl.duration, brand: tl.brand, look: tl.look,
+    tone: tl.tone, pacing: tl.pacing, fps: tl.fps, beat: tl.beat, duration: tl.duration, brand: tl.brand, look: tl.look,
     scenes: tl.scenes.map((s) => ({ ...s, vo: undefined })),
   };
   const data = {

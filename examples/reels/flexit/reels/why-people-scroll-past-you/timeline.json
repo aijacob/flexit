@@ -1,0 +1,101 @@
+{
+  "$comment": "Built by `flexit reel`. Edit script.json and scenes/*.json instead.",
+  "title": "Why people scroll past you",
+  "tone": "default",
+  "pacing": "tight",
+  "formats": [
+    "vertical"
+  ],
+  "look": {
+    "transition": "cut",
+    "style": "studio"
+  },
+  "audio": {
+    "voice": {
+      "enabled": true
+    },
+    "music": {
+      "seed": 60967,
+      "mood": "corporate"
+    }
+  },
+  "captions": {
+    "style": "box"
+  },
+  "poster": {
+    "scene": "hook"
+  },
+  "scenes": [
+    {
+      "type": "slam",
+      "parts": [
+        "Your *logo*",
+        "is not the reason",
+        "people scroll *past* you."
+      ],
+      "id": "hook",
+      "vo": "Your logo is not the reason people scroll past you."
+    },
+    {
+      "type": "html",
+      "align": "left",
+      "html": "<div class='post' data-in='rise' data-at='0' data-dur='0.4'><div class='who'><i class='av'></i><span class='nm'>your business</span></div><div class='pic'><i class='a'></i><i class='b'></i></div><div class='cap'><span class='we'>We<i class='ring' data-in='draw' data-say='about' data-dur='0.3' data-sfx='pop'></i></span> are a creative agency based in...</div></div><div class='tag' data-in='pop' data-say='first' data-readable><b>Your first line</b></div>",
+      "css": ".post{width:100%;background:var(--fg);color:var(--bg);border-radius:calc(var(--u)*3);padding:calc(var(--u)*3.4)} .who{display:flex;align-items:center;gap:calc(var(--u)*2);font:600 calc(var(--u)*3.6)/1 var(--body)} .av{width:calc(var(--u)*7);height:calc(var(--u)*7);border-radius:50%;background:var(--accent2)} .pic{position:relative;overflow:hidden;height:calc(var(--u)*36);margin:calc(var(--u)*3) 0;border-radius:calc(var(--u)*1.6);background:var(--surface)} .pic .a{position:absolute;left:12%;bottom:-30%;width:52%;aspect-ratio:1;border-radius:50%;background:var(--accent)} .pic .b{position:absolute;right:10%;top:18%;width:34%;height:120%;background:var(--accent2)} .cap{font:650 calc(var(--u)*5)/1.3 var(--body)} .we{position:relative;display:inline-block} .ring{position:absolute;inset:calc(var(--u)*-.9) calc(var(--u)*-1.7);border:calc(var(--u)*.75) solid #C8431F;border-radius:50%} .tag{margin-top:calc(var(--u)*3.4);align-self:flex-end;color:var(--accent);font:700 calc(var(--u)*6)/1.1 var(--display)}",
+      "id": "cause",
+      "vo": "It's your first line. It talks about you."
+    },
+    {
+      "type": "strike",
+      "wrong": "We are a creative agency.",
+      "right": "Your website is *losing* you bookings.",
+      "say": "Open with what",
+      "id": "swap",
+      "vo": "So don't open with who you are. Open with what they are losing."
+    },
+    {
+      "type": "path",
+      "items": [
+        {
+          "label": "Name the problem",
+          "say": "Name"
+        },
+        {
+          "label": "Say the cost",
+          "say": "Say"
+        },
+        {
+          "label": "Show the way out",
+          "say": "show"
+        }
+      ],
+      "id": "steps",
+      "vo": "Name the problem. Say what it costs them. Then show the way out."
+    },
+    {
+      "type": "compare",
+      "left": {
+        "title": "“We are a dental clinic in Dubai.”",
+        "items": [
+          "Gets ignored"
+        ]
+      },
+      "right": {
+        "title": "“Scared of the dentist? Read this first.”",
+        "items": [
+          "Gets a reply"
+        ]
+      },
+      "id": "proof",
+      "vo": "Same business. One line gets ignored. The other gets a reply."
+    },
+    {
+      "type": "outro",
+      "text": "Old Port",
+      "sub": "One better first line a week",
+      "cta": "Save this",
+      "handle": "@oldport",
+      "id": "end",
+      "vo": "Save this for the next time you write a post."
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 ---
 name: flexit
-description: Make a launch, feature, ad, demo or teaser video for the current project, a website URL, or a CLI tool, with voiceover, original music, burned-in subtitles and every social format (Reels/TikTok/Shorts 9:16, YouTube and X 16:9, feed 4:5 and 1:1, README GIF), plus post captions written for each platform's current rules. Use this whenever someone wants to show off or announce something they built, even if they never say "video": "/flexit", "flex it", "make a launch video", "promo video", "make a reel for this", "TikTok for my app", "demo video for the README", "something to post on LinkedIn about this repo", "Product Hunt video", "announce v2".
+description: Make a launch, feature, ad, demo or teaser video for the current project, a website URL, or a CLI tool, with voiceover, original music, burned-in subtitles and every social format (Reels/TikTok/Shorts 9:16, YouTube and X 16:9, feed 4:5 and 1:1, README GIF), plus post captions written for each platform's current rules. Use this whenever someone wants to show off or announce something they built, even if they never say "video": "/flexit", "flex it", "make a launch video", "promo video", "make a reel for this", "TikTok for my app", "demo video for the README", "something to post on LinkedIn about this repo", "Product Hunt video", "announce v2". Also makes reels in series from a topic, a blog post or a list of ideas, with hook formulas, script approval, covers and batch rendering: "make a reel about my pricing", "ten reels for next month", "turn this post into reels".
 ---
 
 # /flexit
@@ -14,6 +14,8 @@ Run the CLI as `flexit` if it is on PATH, otherwise `npx -y flexit-cli@latest`.
 Picking up a project from an earlier session? Run `flexit status` first: it says which step is done and what comes next.
 
 The user already has a video and wants it reused (a vertical cut, subtitles, music)? That is not this whole run: use `flexit cutdown`, `flexit captions` or `flexit addmusic` and see `references/reuse.md`.
+
+The user wants reels that teach, argue or explain, or more than one short video? Follow `references/reels.md` instead of the run below: script first, their yes to the words, one file per scene, then render in a batch.
 
 ## The run at a glance
 
