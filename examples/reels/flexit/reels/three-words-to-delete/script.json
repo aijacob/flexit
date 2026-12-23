@@ -1,0 +1,15 @@
+{
+  "topic": "Three words to delete from your website",
+  "goal": "save",
+  "audience": "small business owners",
+  "length": 20,
+  "keywords": ["website copy", "website words"],
+  "hook": { "formula": "word-to-remove", "options": [] },
+  "scenes": [
+    { "id": "hook", "vo": "Delete these three words from your website.", "show": "The line, word by word" },
+    { "id": "one", "vo": "Solutions. Say what you actually fix.", "show": "Solutions crossed out, a plain sentence under it" },
+    { "id": "two", "vo": "Passionate. Say what you refuse to do.", "show": "Passionate crossed out, a plain sentence under it" },
+    { "id": "three", "vo": "Quality. Say how you check it.", "show": "Quality crossed out, a plain sentence under it" },
+    { "id": "end", "vo": "Save this before your next rewrite.", "show": "Old Port and the save prompt" }
+  ]
+}

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { loadTimeline, resolveTiming, FORMATS, loadConfig } from './timeline.js';
+import { loadTimeline, resolveTiming, FORMATS, PACING, loadConfig } from './timeline.js';
 import { prepare, pageHtml } from './compose.js';
 import { launchBrowser, openPage, frameJpeg } from './browser.js';
 import { voiceScenes } from './audio/voice.js';
@@ -9,7 +9,7 @@ import { renderSfx } from './audio/sfx.js';
 import { mixdown, loadMusicFile } from './audio/mix.js';
 import { writeWav } from './audio/wav.js';
 import { buildCues, readingCues, writeSrt, writeVtt, sceneWords } from './captions.js';
-import { runChecks } from './checks.js';
+import { runChecks, readingNeed } from './checks.js';
 import { writeCredits } from './kit.js';
 import { ffmpeg, ffmpegPipe, mkdirp, log, FlexitError, cpuCount, cacheRoot, writeJSON, readJSON, exists, c, probe } from './util.js';
 
@@ -30,7 +30,9 @@ export async function plan(file, opts = {}) {
   const termTitle = cfg.terminalTitle || (tl.brand.name ? tl.brand.name.toLowerCase().replace(/\s+/g, '-') : 'zsh');
   let cues, voWords, prep, extra;
   const build = async () => {
-    cues = tl.captions.enabled ? buildCues(tl, voice.clips) : [];
+    // a scene can switch its burned-in captions off ("captions": false) when its own text is the caption
+    const quiet = new Set(tl.scenes.filter((s) => s.captions === false || (s.captions !== true && (s.type === 'slam' || (s.type === 'title' && s.sync)))).map((s) => s.id));
+    cues = tl.captions.enabled ? buildCues(tl, voice.clips).filter((q) => !quiet.has(q.scene)) : [];
     voWords = sceneWords(tl, voice.clips);
     prep = await prepare(tl, { workDir, cacheDir });
     extra = { cues, voWords, termTitle };
@@ -48,16 +50,19 @@ export async function plan(file, opts = {}) {
         const need = {};
         for (const r of R) {
           if (r.caption) continue;
-          const n = String(r.text).trim().split(/\s+/).filter(Boolean).length;
-          const deficit = Math.max(0.7, 0.3 * n + 0.2) - (r.end - r.start);
+          // text that leaves before its scene ends is timed by the voice; a longer scene would not hold it
+          const sc = tl.scenes.find((x) => x.id === r.scene);
+          if (r.spoken && r.end < sc.start + sc.dur - 0.5) continue;
+          const deficit = readingNeed(r) - (r.end - r.start);
           if (deficit > 0.02) need[r.scene] = Math.max(need[r.scene] || 0, deficit);
         }
         if (!Object.keys(need).length) break;
         for (const [id, d] of Object.entries(need)) {
           const s = tl.scenes.find((x) => x.id === id);
-          const add = Math.ceil(d / tl.beat);
+          const { grid } = PACING[tl.pacing];
+          const add = Math.ceil(d / tl.beat / grid) * grid;
           s.beats = s.beats + add; s.duration = undefined;
-          log.info(`scene ${id}: +${add} beat${add > 1 ? 's' : ''} so its text can be read`);
+          log.info(`scene ${id}: +${add} beat${add === 1 ? '' : 's'} so its text can be read`);
         }
         resolveTiming(tl, durations);
         await build();
@@ -172,7 +177,7 @@ export async function render(file, opts = {}) {
     const mix = await mixdown({ duration: tl.duration, music, sfx, vo, workDir, lufs: tl.audio.lufs });
 
     // 3. captions files
-    if (cues.length) { const rc = readingCues(tl, voice.clips); writeSrt(path.join(outDir, 'captions.srt'), rc); writeVtt(path.join(outDir, 'captions.vtt'), rc); }
+    if (tl.captions.enabled && Object.keys(voice.clips).length) { const rc = readingCues(tl, voice.clips); writeSrt(path.join(outDir, 'captions.srt'), rc); writeVtt(path.join(outDir, 'captions.vtt'), rc); }
 
     // 4. video per format
     const workers = opts.workers || Math.max(2, Math.min(6, cpuCount() - 1));
@@ -227,7 +232,11 @@ export async function render(file, opts = {}) {
 
 /** Stills for review: every scene at its settled point plus every transition midpoint. */
 export async function preview(file, opts = {}) {
-  const P = await plan(file, { ...opts, voice: opts.voice });
+  return stills(await plan(file, { ...opts, voice: opts.voice }), opts);
+}
+
+/** Stills from a resolved plan. moments: three points inside each scene, to judge how it builds. */
+export async function stills(P, opts = {}) {
   const { tl, prep, outDir, extra } = P;
   const dir = mkdirp(path.join(outDir, 'preview'));
   const browser = await launchBrowser();
@@ -244,6 +253,7 @@ export async function preview(file, opts = {}) {
         const sc = await page.evaluate(() => window.FX.scenes);
         sc.forEach((s, i) => {
           if (i > 0 && s.tin) times.push({ t: s.start, name: `${String(i).padStart(2, '0')}x${String(i + 1).padStart(2, '0')}-cut` });
+          if (opts.moments) [0.12, 0.4, 0.68].forEach((p, k) => times.push({ t: s.start + s.dur * p, name: `${String(i + 1).padStart(2, '0')}-${s.id}-${k + 1}` }));
           times.push({ t: s.start + s.dur - (s.tout || 0) / 2 - 0.2, name: `${String(i + 1).padStart(2, '0')}-${s.id}` });
         });
       }
@@ -295,25 +305,56 @@ export async function thumbnail(file, { text, image, frame = 'browser', out } = 
   if (!hook) throw new FlexitError('A thumbnail needs words', 'Pass --text "three to five words", the hook a viewer should read at a glance.');
   if (hook.split(/\s+/).length > 7) log.warn('thumbnails read best with five words or fewer');
   const scene = image ? { type: 'screen', id: 'thumb', heading: hook, headingSize: 1.75, image, frame, beats: 8 } : { type: 'title', id: 'thumb', text: hook, size: 2.1, lines: 3, align: 'left', beats: 8 };
-  const tmp = path.join(base, '.thumbnail.json');
-  writeJSON(tmp, { ...src, formats: ['landscape'], look: { ...(src.look || {}), watermark: false }, captions: { enabled: false }, audio: { voice: { enabled: false }, music: { enabled: false } }, scenes: [scene] });
   const dest = path.resolve(out || path.join(base, 'thumbnail.jpg'));
+  await oneFrame(file, scene, 'landscape', '1280:720', dest);
+  const kb = fs.statSync(dest).size / 1024;
+  if (kb > 2048) log.warn(`thumbnail is ${kb.toFixed(0)} KB; YouTube allows 2 MB`);
+  return dest;
+}
+
+/** Render one scene, settled, to a still in the video's own look. Returns the text boxes in it. */
+async function oneFrame(file, scene, fmt, size, dest) {
+  const src = readJSON(file), base = path.dirname(path.resolve(file)), F = FORMATS[fmt];
+  const tmp = path.join(base, '.still.json');
+  writeJSON(tmp, { ...src, formats: [fmt], poster: undefined, look: { ...(src.look || {}), watermark: false }, captions: { enabled: false }, audio: { voice: { enabled: false }, music: { enabled: false } }, scenes: [scene] });
   const browser = await launchBrowser();
   try {
-    const P = await plan(tmp, { formats: ['landscape'] });
-    const html = pageHtml(P.tl, P.prep, P.extra, 'landscape');
-    const { page, context } = await openPage(browser, html, { w: 1920, h: 1080, scale: 1 });
+    const P = await plan(tmp, { formats: [fmt] });
+    const html = pageHtml(P.tl, P.prep, P.extra, fmt);
+    const { page, context } = await openPage(browser, html, { w: F.w, h: F.h, scale: 1 });
     const sc = await page.evaluate(() => window.FX.scenes);
-    await page.evaluate((tt) => window.FX.seek(tt), sc[0].start + sc[0].dur * 0.85);
+    const at = sc[0].start + sc[0].dur * 0.85;
+    await page.evaluate((tt) => window.FX.seek(tt), at);
+    const boxes = await page.evaluate((tt) => window.FX.measure(tt), at);
     const png = path.join(P.outDir, 'work', 'thumb-full.png');
     await page.screenshot({ path: png, type: 'png' });
     await context.close();
-    await ffmpeg(['-y', '-i', png, '-vf', 'scale=1280:720:flags=lanczos', '-q:v', '2', dest]);
+    await ffmpeg(['-y', '-i', png, '-vf', `scale=${size}:flags=lanczos`, '-q:v', '2', dest]);
+    return boxes;
   } finally {
     await browser.close();
     fs.rmSync(tmp, { force: true });
   }
-  const kb = fs.statSync(dest).size / 1024;
-  if (kb > 2048) log.warn(`thumbnail is ${kb.toFixed(0)} KB; YouTube allows 2 MB`);
-  return dest;
+}
+
+/** The middle 3:4 of a 9:16 cover is what the Instagram profile grid shows. */
+export const GRID = { top: 240, bottom: 1680 };
+
+/**
+ * A 1080x1920 reel cover: the hook in large type, kept inside the part the profile grid shows.
+ * spec (cover.json): { "text", "image" } or { "scene": { a whole timeline scene } }.
+ * Also writes cover-grid.jpg, the cover as the grid crops it.
+ */
+export async function cover(file, { spec, hook, out } = {}) {
+  const text = String(spec?.text || hook || '').trim();
+  if (!text && !spec?.scene) throw new FlexitError('A cover needs words', 'Add "text" to cover.json.');
+  const scene = spec?.scene ? { ...spec.scene, id: 'cover', beats: 8, vo: undefined, sync: undefined }
+    : { type: 'title', id: 'cover', text, size: 1.75, lines: 6, align: 'left', beats: 8, ...(spec?.image ? { bg: { image: spec.image, dim: spec.dim ?? 0.62 } } : {}) };
+  const boxes = await oneFrame(file, scene, 'vertical', '1080:1920', path.resolve(out));
+  const warnings = [];
+  for (const b of boxes) if (b.visible && (b.y < GRID.top || b.y + b.h > GRID.bottom)) warnings.push(`"${b.text.slice(0, 40)}" is cut off in the profile grid`);
+  const n = text.split(/\s+/).filter(Boolean).length;
+  if (!spec?.scene && n > 9) warnings.push(`${n} words; under 7 reads at grid size. Set shorter "text" in cover.json`);
+  await ffmpeg(['-y', '-i', path.resolve(out), '-vf', `crop=1080:${GRID.bottom - GRID.top}:0:${GRID.top}`, '-q:v', '3', path.resolve(out).replace(/\.jpg$/, '-grid.jpg')]);
+  return { file: path.resolve(out), warnings };
 }

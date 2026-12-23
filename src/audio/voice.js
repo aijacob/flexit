@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { ffmpeg, hash, mkdirp, exists, log, FlexitError, words as splitWords, cacheRoot } from '../util.js';
 import { readWav } from './wav.js';
 import { redact } from '../redact.js';
+import { alignWords, alignReady } from './align.js';
 
 // Provider error bodies can echo part of the key or account details; never print them raw.
 const apiError = async (name, res) => new FlexitError(`${name} error ${res.status}: ${redact((await res.text()).slice(0, 200))}`);
@@ -208,7 +209,8 @@ export async function speakLine(text, opts, cacheDir) {
   const pairs = spokenWords(text, opts.pronounce || {});
   const spoken = pairs.map((p) => p.spoken).join(' ');
   const voice = opts.voice || (provider === 'kokoro' ? opts.toneVoice : null);
-  const key = hash('vo4', provider, voice, opts.speed, opts.model, opts.instructions, opts.quality || 'high', spoken);
+  const exact = opts.timing !== 'estimate';
+  const key = hash('vo5', provider, voice, opts.speed, opts.model, opts.instructions, opts.quality || 'high', exact ? 'exact' : 'estimate', spoken);
   const dir = mkdirp(path.join(cacheDir, 'voice'));
   const final = path.join(dir, `${key}.wav`);
   const meta = path.join(dir, `${key}.json`);
@@ -233,8 +235,12 @@ export async function speakLine(text, opts, cacheDir) {
     'aresample=48000:resampler=soxr:precision=28', 'highpass=f=70', 'deesser=i=0.35:m=0.5:f=0.5', 'acompressor=threshold=-24dB:ratio=2:attack=10:release=140:makeup=1.6:knee=4',
   ].join(','), '-ar', '48000', '-ac', '1', '-c:a', 'pcm_s16le', tmpFinal]);
   const clip = readWav(tmpFinal);
-  const wordsT = alignment ? alignFromChars(pairs, alignment, lead) : estimateWordTimes(pairs, clip.channels[0], clip.rate);
-  const info = { dur: +clip.duration.toFixed(3), words: wordsT, provider, voice };
+  // The provider's own timings if it sends them, else the script aligned to the audio, else an estimate.
+  const aligned = !alignment && exact ? await alignWords(pairs, clip.channels[0], clip.rate) : null;
+  const wordsT = alignment ? alignFromChars(pairs, alignment, lead) : aligned || estimateWordTimes(pairs, clip.channels[0], clip.rate);
+  const info = { dur: +clip.duration.toFixed(3), words: wordsT, timing: alignment || aligned ? 'exact' : 'estimate', provider, voice };
+  // An estimate made because the timing model was missing is not cached, so the next run tries again.
+  if (exact && info.timing === 'estimate' && !alignReady()) { fs.renameSync(tmpFinal, final); try { fs.unlinkSync(raw); } catch { /* fine */ } return { file: final, ...info }; }
   fs.renameSync(tmpFinal, final);
   fs.writeFileSync(meta + `.${tag}`, JSON.stringify(info));
   fs.renameSync(meta + `.${tag}`, meta);
@@ -244,11 +250,14 @@ export async function speakLine(text, opts, cacheDir) {
 
 /** Phrases a line repeats once pronunciations are applied, e.g. "FlexIt. Now flex it." heard as "flex it ... flex it". */
 export function spokenRepeats(text, pronounce = {}) {
-  const ws = spokenWords(text, pronounce).flatMap((p) => splitWords(p.spoken)).map((w) => w.toLowerCase().replace(/[^a-z0-9']/g, '')).filter(Boolean);
+  const clean = (list) => list.map((w) => w.toLowerCase().replace(/[^a-z0-9']/g, '')).filter(Boolean);
+  const ws = clean(spokenWords(text, pronounce).flatMap((p) => splitWords(p.spoken)));
+  // a repeat that is there in writing is the writer's choice ("don't open with X, open with Y")
+  const written = clean(splitWords(text)), byChoice = new Set(written.map((w, i) => w + ' ' + written[i + 1]).filter((b, i, all) => all.indexOf(b) !== i));
   const seen = new Map(), out = new Set();
   for (let i = 0; i + 1 < ws.length; i++) {
     const bg = ws[i] + ' ' + ws[i + 1];
-    if (seen.has(bg) && i - seen.get(bg) >= 2) out.add(bg);
+    if (seen.has(bg) && i - seen.get(bg) >= 2 && !byChoice.has(bg)) out.add(bg);
     else if (!seen.has(bg)) seen.set(bg, i);
   }
   return [...out];
@@ -258,7 +267,7 @@ export function spokenRepeats(text, pronounce = {}) {
 export async function voiceScenes(tl, cacheDir, pronounce = {}) {
   const v = tl.audio.voice;
   const provider = await pickProvider(v.provider);
-  const opts = { provider, voice: v.voice, speed: v.speed, model: v.model, instructions: v.instructions, toneVoice: v.toneVoice, quality: v.quality, pronounce };
+  const opts = { provider, voice: v.voice, speed: v.speed, model: v.model, instructions: v.instructions, toneVoice: v.toneVoice, quality: v.quality, timing: v.timing, pronounce };
   const chosen = v.voice || v.toneVoice;
   if (provider === 'kokoro' && VOICE_GRADES[chosen] && /^[DF]/.test(VOICE_GRADES[chosen])) log.warn(`Kokoro grades "${chosen}" ${VOICE_GRADES[chosen]}; af_heart (A) or af_bella (A-) will sound far better. See \`flexit voices\`.`);
   const out = {};

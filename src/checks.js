@@ -10,7 +10,11 @@ import { scan } from './redact.js';
 import { ffmpeg, requireFfmpeg, words, writeJSON } from './util.js';
 import { spokenRepeats } from './audio/voice.js';
 
-const READ_SEC_PER_WORD = 0.3;
+/** Seconds a piece of text must stay up. Text the voice says as it lands only has to be recognised. */
+export function readingNeed(r) {
+  const n = words(r.text).length;
+  return r.spoken ? Math.max(0.3, 0.1 * n + 0.1) : Math.max(0.7, 0.3 * n + 0.2);
+}
 const LIMITS = {
   gif: 10 * 1024 * 1024,
   x: { bytes: 512 * 1024 * 1024, sec: 140 },
@@ -54,7 +58,7 @@ export async function runChecks(P, { browser, outputs = {}, gif = null } = {}) {
       for (const r of R) {
         if (r.caption) continue;
         const n = words(r.text).length;
-        const need = Math.max(0.7, READ_SEC_PER_WORD * n + 0.2);
+        const need = readingNeed(r);
         const have = r.end - r.start;
         if (have + 0.02 < need) {
           const sc = tl.scenes.find((s) => s.id === r.scene);
@@ -140,8 +144,9 @@ export async function runChecks(P, { browser, outputs = {}, gif = null } = {}) {
   for (const q of cues) {
     const text = q.words.map((w) => w.text).join(' ');
     const d = q.end - q.start;
-    if (d < 0.7) add('warn', 'caption-time', `subtitle "${text}" shows for only ${d.toFixed(2)}s`);
-    if (text.length / d > 22) add('warn', 'caption-speed', `subtitle "${text}" reads at ${(text.length / d).toFixed(0)} chars/sec (aim for under 20)`);
+    const tight = tl.pacing === 'tight'; // reel captions are glanced at while the words are heard
+    if (d < (tight ? 0.45 : 0.7)) add('warn', 'caption-time', `subtitle "${text}" shows for only ${d.toFixed(2)}s`);
+    if (text.length / d > (tight ? 27 : 22)) add('warn', 'caption-speed', `subtitle "${text}" reads at ${(text.length / d).toFixed(0)} chars/sec (aim for under ${tight ? 25 : 20})`);
   }
   if (tl.audio.voice.enabled && tl.scenes.some((s) => s.vo) && tl.captions.enabled === false) add('warn', 'captions-off', 'voiceover is on but subtitles are off; most feeds autoplay muted');
 

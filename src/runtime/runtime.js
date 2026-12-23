@@ -157,7 +157,7 @@
   const CONTENT = { x: SAFE.x, y: SAFE.top, w: W - 2 * SAFE.x, h: H - SAFE.top - contentBottom };
 
   const STYLE = TL.look.style || 'studio';
-  const stage = el('div', `fmt-${F.name} tone-${TL.tone} style-${STYLE}`, document.body);
+  const stage = el('div', `fmt-${F.name} tone-${TL.tone} style-${STYLE} pace-${TL.pacing || 'normal'}`, document.body);
   stage.id = 'stage';
   if (light) stage.classList.add('light');
   const bgLayer = el('div', 'layer', stage);
@@ -199,6 +199,13 @@
     if (!D.logoSvg && !B.logo) wmark.classList.add('text');
   }
 
+  // transition windows (seconds), centred on each cut
+  const TW = { glitch: 0.34, 'rgb-split': 0.42, 'zoom-blur': 0.5, 'light-leak': 0.8, 'clock-wipe': 0.62, pixelate: 0.56, checkerboard: 0.8, flip: 0.6 };
+  const twin = (s) => (s.transition === 'cut' ? 0 : s.transition === 'flash' ? 0.2 : TW[s.transition] || Math.min(0.6, Math.max(0.36, TL.beat * 0.75)));
+  // A scene that slides or fades in starts its entrances slightly before the cut (see below).
+  // In tight pacing hard cuts get a lead too, so no cut lands on an empty frame.
+  const leadFor = (s) => { const w = TL.scenes[0] === s ? 0 : twin(s); return w > 0 ? Math.min(0.2, w / 2) : TL.pacing === 'tight' ? 0.14 : 0; };
+
   // ---------- registry ----------
   const events = [];
   const readables = [];
@@ -207,12 +214,51 @@
   const ctx = {
     U, W, H, F, E, clamp, lerp, prog, el, kinetic, fit, animWords, fadeUp, CONTENT, light,
     event(type, at, opts = {}) { events.push({ type, t: +(curScene.start + at).toFixed(4), scene: curScene.id, ...opts }); },
-    readable(node, a, b, text) { readables.push({ node, scene: curScene.id, start: curScene.start + a, end: curScene.start + b, text: text ?? node.textContent }); },
+    // spoken: the voice says these words as they appear, so they need less time than text read alone
+    readable(node, a, b, text, { spoken = false } = {}) { readables.push({ node, scene: curScene.id, start: curScene.start + a, end: curScene.start + b, text: text ?? node.textContent, spoken: (spoken || TL.pacing === 'tight') && isSpoken(text ?? node.textContent) }); },
     asset: (p) => (p ? D.assets[p] || p : null),
     pick: (v) => (v && typeof v === 'object' && !Array.isArray(v) && (v.landscape || v.vertical || v.square) ? v[F.name] || v.landscape || v.square || v.vertical : v),
-    vo: (id) => D.voWords[id] || [],
+    // spoken words in the scene's own clock, which runs ahead by its lead-in
+    vo: (id) => { const l = leadFor(curScene); return (D.voWords[id] || []).map((w) => ({ ...w, start: w.start + l })); },
+    syncAt,
     track: (p) => pending.add(p),
   };
+
+  /** True when the voice says most of these words in this scene. */
+  function isSpoken(text) {
+    const vw = new Set(ctx.vo(curScene.id).map((w) => w.norm));
+    const ws = String(text).toLowerCase().split(/\s+/).map((w) => w.replace(/[^a-z0-9]/g, '')).filter(Boolean);
+    return vw.size > 0 && ws.length > 0 && ws.filter((w) => vw.has(w)).length >= ws.length * 0.6;
+  }
+
+  /**
+   * When each phrase is spoken: phrases are matched to the voiceover in order, so a repeated word
+   * finds its own turn. Phrases the voice never says are spaced evenly between their neighbours.
+   */
+  function syncAt(phrases, { from = 0.1, to, early = 0.06 } = {}) {
+    const vw = ctx.vo(curScene.id), end = to ?? curScene.dur * 0.7;
+    const norm = (x) => String(x).toLowerCase().replace(/[^a-z0-9]/g, '');
+    let k = 0;
+    const at = phrases.map((p) => {
+      const keys = String(p).split(/\s+/).map(norm).filter(Boolean);
+      if (!keys.length) return null;
+      // the whole phrase first, then its first long word
+      for (let i = k; i + keys.length <= vw.length; i++) if (keys.every((q, j) => vw[i + j].norm === q)) { k = i + keys.length; return Math.max(0, vw[i].start - early); }
+      const key = keys.find((q) => q.length > 3) || keys[0];
+      for (let i = k; i < vw.length; i++) if (vw[i].norm === key || (key.length > 4 && vw[i].norm.startsWith(key.slice(0, -1)))) { k = i + 1; return Math.max(0, vw[i].start - early); }
+      return null;
+    });
+    for (let i = 0; i < at.length; i++) {
+      if (at[i] != null) continue;
+      let j = i; while (j < at.length && at[j] == null) j++;
+      const a = i ? at[i - 1] : from, b = j < at.length ? at[j] : Math.max(a + 0.3 * (j - i), end);
+      const skip = i ? 1 : 0; // the slot at `a` belongs to the phrase before the gap
+      for (let q = i; q < j; q++) at[q] = a + ((b - a) * (q - i + skip)) / (j - i + skip);
+      i = j;
+    }
+    for (let i = 1; i < at.length; i++) at[i] = Math.max(at[i], at[i - 1]);
+    return at;
+  }
 
   // ---------- backgrounds ----------
   function buildBg(kind, host) {
@@ -305,17 +351,21 @@
     const spans = kinetic(title, s.text || '');
     const big = (F.name === 'vertical' ? 12.5 : F.name === 'square' || F.name === 'portrait' ? 11 : 10.5) * (STYLE === 'kinetic' ? 1.35 : 1);
     const explicit = String(s.text || '').split('\n').length;
-    fit(title, { max: (s.size || 1) * big * U, min: 4.5 * U, lines: s.lines || (explicit > 1 ? explicit : F.name === 'vertical' ? 4 : 3), width: CONTENT.w * (s.align === 'left' ? 0.92 : 1) });
+    fit(title, { max: (s.size || 1) * big * U, min: 4.5 * U, lines: s.lines || (explicit > 1 ? explicit : F.name === 'vertical' ? 4 : 3), width: CONTENT.w * (s.align === 'left' ? 0.92 : TL.pacing === 'tight' ? 0.97 : 1) });
     let sub;
     if (s.sub) { sub = el('div', 'body t-sub', box); kinetic(sub, s.sub); }
-    const textEnd = 0.12 + (spans.length - 1) * 0.06 + 0.55;
-    ctx.readable(title, textEnd, s.dur, s.text);
+    // sync: every word lands as it is spoken
+    const wordAt = s.sync ? ctx.syncAt(spans.map((x) => x.textContent), { from: 0.02 }) : null;
+    if (wordAt) wordAt[0] = Math.min(wordAt[0], 0.02);
+    const textEnd = wordAt ? wordAt[wordAt.length - 1] + 0.3 : 0.12 + (spans.length - 1) * 0.06 + 0.55;
+    ctx.readable(title, wordAt ? Math.min(textEnd, s.dur * 0.6) : textEnd, s.dur, s.text);
     if (sub) ctx.readable(sub, textEnd + 0.15 + 0.45, s.dur, s.sub);
     if (kick) ctx.readable(kick, 0.4, s.dur, s.kicker);
     ctx.event('text', 0.12);
     return (lt) => {
       if (kick) fadeUp(kick, lt, 0, 0.5, 2);
-      animWords(spans, lt, 0.12, { stagger: 0.06, style: s.style || 'rise' });
+      if (wordAt) spans.forEach((sp, i) => animWords([sp], lt, wordAt[i], { dur: 0.3, style: s.style || 'rise' }));
+      else animWords(spans, lt, 0.12, { stagger: 0.06, style: s.style || 'rise' });
       if (sub) fadeUp(sub, lt, textEnd + 0.15, 0.6, 2.5);
       box.style.transform = `scale(${1 + 0.025 * E.outCubic(lt / s.dur)})`;
     };
@@ -376,14 +426,14 @@
     const val = el('div', 'stat-val', box);
     const num = el('span', null, val);
     if (s.unit) el('span', 'unit', val, s.unit);
-    const lab = s.label ? el('div', 'body stat-lab', box, s.label) : null;
+    const lab = typeof s.label === 'string' ? el('div', 'body stat-lab', box, s.label) : null;
     const src = s.source ? el('div', 'stat-src', box, s.source) : null;
     const target = Number(s.value);
     const from = Number(s.from || 0);
     const dec = String(s.value).includes('.') ? String(s.value).split('.')[1].length : 0;
     const fmt = (v) => (s.prefix || '') + v.toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec });
     num.textContent = fmt(target);
-    fit(val, { max: (F.name === 'landscape' ? 22 : 20) * U, min: 8 * U, lines: 1, width: CONTENT.w });
+    fit(val, { max: (F.name === 'landscape' ? 22 : F.name === 'vertical' && TL.pacing === 'tight' ? 34 : 20) * U, min: 8 * U, lines: 1, width: CONTENT.w });
     const countEnd = Math.min(1.4, s.dur * 0.45);
     ctx.event('count', 0.1, { dur: countEnd - 0.1 });
     ctx.event('hit', countEnd);
@@ -938,7 +988,7 @@
     const cta = ctaText ? el('div', 'cta' + (s.ctaStyle === 'ghost' ? ' ghost' : ''), box, ctaText) : null;
     if (cta) {
       const maxW = CONTENT.w * 0.96;
-      let fsz = 3 * U * (F.name === 'vertical' ? 1.15 : 1);
+      let fsz = 3 * U * (F.name === 'vertical' ? (TL.pacing === 'tight' ? 1.7 : 1.15) : 1);
       cta.style.fontSize = fsz + 'px';
       for (let i = 0; i < 20 && cta.scrollWidth > maxW; i++) { fsz *= 0.93; cta.style.fontSize = fsz + 'px'; }
     }
@@ -964,14 +1014,201 @@
     };
   };
 
+  // ---------- explainer scenes: they land on the words the voice is saying ----------
+  /** Scale a whole scene (its --k) to fill the content area: as large as fits with `single` lines unbroken. */
+  function fitScene(box, inner, single = [], grow = 1.6) {
+    const oneLine = (n) => n.scrollHeight <= parseFloat(getComputedStyle(n).fontSize) * 1.7;
+    let k = grow;
+    for (let i = 0; i < 50; i++) {
+      inner.style.setProperty('--k', k);
+      const room = CONTENT.h * (k > 1 ? 0.9 : 1);
+      if (inner.scrollHeight <= room + 1 && inner.scrollWidth <= CONTENT.w + 1 && (k <= 1 || single.every(oneLine))) break;
+      k *= 0.96;
+    }
+  }
+  const MARK = {
+    no: '<svg viewBox="0 0 24 24"><path d="M6 6 L18 18 M18 6 L6 18" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="square"/></svg>',
+    yes: '<svg viewBox="0 0 24 24"><path d="M4.5 12.5 L10 18 L19.5 6.5" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="square"/></svg>',
+  };
+
+  /** One phrase at a time, filling the frame, cut on the voice. */
+  S.slam = (s, host) => {
+    const box = el('div', 'content center', host);
+    const at = ctx.syncAt(s.parts, { from: 0, early: 0.05 });
+    at[0] = Math.min(at[0], 0.05);
+    const big = (F.name === 'vertical' ? 19 : 17) * (s.size || 1);
+    const nodes = s.parts.map((p, i) => {
+      const n = el('div', 'display slam', box);
+      kinetic(n, p);
+      fit(n, { max: big * U, min: 6 * U, lines: F.name === 'landscape' ? 2 : 4, width: CONTENT.w });
+      const end = i + 1 < at.length ? at[i + 1] : s.dur;
+      ctx.readable(n, at[i] + 0.04, end, p.replace(/[*_=]/g, ''), { spoken: true });
+      if (i) ctx.event('pop', at[i], { i });
+      return { n, a: at[i], b: end };
+    });
+    return (lt) => nodes.forEach(({ n, a, b }, i) => {
+      const on = lt >= a && (lt < b || i === nodes.length - 1);
+      n.style.display = on ? '' : 'none';
+      if (!on) return;
+      const p = E.outExpo(prog(lt, a, a + 0.28));
+      n.style.transform = `scale(${1.14 - 0.14 * p + 0.03 * prog(lt, a, Math.max(b, a + 0.5))})`;
+    });
+  };
+
+  /** What people believe, crossed out, then what is true. */
+  S.strike = (s, host) => {
+    const box = el('div', 'content left strike', host);
+    const wrong = el('div', 'display st-wrong', box), wSpans = kinetic(wrong, s.wrong);
+    const right = el('div', 'display st-right', box), rSpans = kinetic(right, s.right);
+    const top = F.name === 'vertical' ? 10.5 : 8.6;
+    fit(wrong, { max: top * U, min: 4.4 * U, lines: 3, width: CONTENT.w });
+    fit(right, { max: top * 1.18 * U, min: 5 * U, lines: 4, width: CONTENT.w });
+    const [a, b] = ctx.syncAt([s.wrong, s.right], { from: 0.05, to: s.dur * 0.55 });
+    const wAt = Math.min(a, 0.02);
+    // say: the word the true line lands on, when the line itself is not spoken
+    const rAt = Math.max(wAt + 0.72, s.say ? ctx.syncAt([s.say])[0] : b), cut = rAt - 0.3;
+    const bars = [...wrong.querySelectorAll('.w')].map((w) => { w.style.overflow = 'visible'; return el('i', 'st-bar', w); });
+    const cutDur = 0.3;
+    ctx.event('whoosh', cut, { dur: 0.3 });
+    ctx.event('hit', rAt, { soft: true });
+    ctx.readable(wrong, wAt + 0.35, s.dur, s.wrong, { spoken: true });
+    ctx.readable(right, rAt + 0.35, s.dur, s.right, { spoken: true });
+    return (lt) => {
+      animWords(wSpans, lt, wAt, { stagger: 0.02, dur: 0.25, style: 'fade' });
+      const n = bars.length;
+      bars.forEach((x, i) => { x.style.transform = `scaleX(${prog(lt, cut + (cutDur * i) / n, cut + (cutDur * (i + 1)) / n)})`; });
+      wrong.style.color = lt >= cut + cutDur / 2 ? 'var(--muted)' : '';
+      animWords(rSpans, lt, rAt, { stagger: 0.045, dur: 0.4 });
+    };
+  };
+
+  /** Two sides, the first dimming as the second lands. Stacked on tall formats. */
+  S.compare = (s, host) => {
+    const box = el('div', 'content left', host);
+    const inner = el('div', 'cmp-wrap', box);
+    const head = s.heading ? el('div', 'display cmp-head', inner) : null;
+    const hSpans = head ? kinetic(head, s.heading) : [];
+    const grid = el('div', 'cmp' + (F.name === 'landscape' || F.name === 'square' ? ' wide' : ''), inner);
+    const sides = [s.left, s.right].map((v, k) => {
+      const card = el('div', 'cmp-side ' + (k ? 'is-right' : 'is-left'), grid);
+      const title = el('div', 'cmp-title', card, v.title);
+      const items = (v.items || []).map((t) => { const r = el('div', 'cmp-item', card); const m = el('i', 'cmp-mark', r); if (s.neutral) m.classList.add('dot'); else m.innerHTML = MARK[k ? 'yes' : 'no']; el('span', null, r, t); return r; });
+      return { card, title, items, v };
+    });
+    if (head) fit(head, { max: (F.name === 'vertical' ? 9.4 : 6.8) * U, min: 4 * U, lines: 2, width: CONTENT.w });
+    fitScene(box, inner, sides.flatMap((x) => [x.title, ...x.items.map((n) => n.lastChild)]));
+    const flat = sides.flatMap((x) => [x.v.title, ...(x.v.items || [])]);
+    const at = ctx.syncAt(flat, { from: head ? 0.3 : 0.05 });
+    let k = 0;
+    sides.forEach((x) => { x.at = at[k++]; x.itemAt = x.items.map(() => at[k++]); });
+    if (!head) sides[0].at = Math.min(sides[0].at, 0.02);
+    if (head) ctx.readable(head, 0.4, s.dur, s.heading);
+    sides.forEach((x, i) => {
+      ctx.event('pop', x.at, { i });
+      ctx.readable(x.title, x.at + 0.3, s.dur, x.v.title, { spoken: true });
+      x.items.forEach((n, j) => ctx.readable(n, x.itemAt[j] + 0.3, s.dur, x.v.items[j], { spoken: true }));
+    });
+    return (lt) => {
+      if (head) animWords(hSpans, lt, 0, { stagger: 0.04, dur: 0.4 });
+      sides.forEach((x, i) => {
+        const p = E.outExpo(prog(lt, x.at, x.at + 0.45));
+        x.card.style.opacity = clamp(p * 2);
+        x.card.style.transform = `translateY(${(1 - p) * 5 * U}px)`;
+        x.items.forEach((n, j) => { const q = E.outExpo(prog(lt, x.itemAt[j], x.itemAt[j] + 0.35)); n.style.opacity = clamp(q * 2); n.style.transform = `translateX(${(1 - q) * -2.5 * U}px)`; });
+        if (!i && !s.neutral) x.card.classList.toggle('dim', lt >= sides[1].at + 0.15);
+      });
+    };
+  };
+
+  /** Connected steps: the line runs to each step as the voice reaches it. */
+  S.path = (s, host) => {
+    const box = el('div', 'content left', host);
+    const inner = el('div', 'path-wrap', box);
+    const head = s.title ? el('div', 'display cmp-head', inner) : null;
+    const hSpans = head ? kinetic(head, s.title) : [];
+    const list = el('div', 'path' + (F.name === 'landscape' ? ' wide' : ''), inner);
+    const rail = el('i', 'path-rail', list), run = el('i', 'path-run', list);
+    const rows = s.items.map((it, i) => {
+      const r = el('div', 'path-row', list);
+      const dot = el('div', 'path-dot', r); el('b', null, dot, String(i + 1));
+      const txt = el('div', 'path-txt', r);
+      el('div', 'path-lab', txt, it.label);
+      if (it.detail) el('div', 'body path-det', txt, it.detail);
+      return { r, dot, txt };
+    });
+    if (head) fit(head, { max: (F.name === 'vertical' ? 9.4 : 6.8) * U, min: 4 * U, lines: 2, width: CONTENT.w });
+    fitScene(box, inner, rows.map((x) => x.txt.firstChild));
+    const at = ctx.syncAt(s.items.map((it) => it.say || it.label), { from: head ? 0.4 : 0.1 });
+    if (!head) at[0] = Math.min(at[0], 0.02);
+    const wide = F.name === 'landscape';
+    const lr = list.getBoundingClientRect();
+    const mid = rows.map((x) => { const d = x.dot.getBoundingClientRect(); return wide ? d.left + d.width / 2 - lr.left : d.top + d.height / 2 - lr.top; });
+    const cross = (() => { const d = rows[0].dot.getBoundingClientRect(); return wide ? d.top + d.height / 2 - lr.top : d.left + d.width / 2 - lr.left; })();
+    for (const x of [rail, run]) { x.style[wide ? 'left' : 'top'] = mid[0] + 'px'; x.style[wide ? 'top' : 'left'] = cross + 'px'; x.style[wide ? 'width' : 'height'] = mid[mid.length - 1] - mid[0] + 'px'; }
+    if (head) ctx.readable(head, 0.4, s.dur, s.title);
+    rows.forEach((x, i) => { ctx.event('pop', at[i], { i }); ctx.readable(x.txt, at[i] + 0.3, s.dur, s.items[i].label + (s.items[i].detail ? ' ' + s.items[i].detail : ''), { spoken: !s.items[i].detail }); });
+    const total = mid[mid.length - 1] - mid[0] || 1;
+    return (lt) => {
+      if (head) animWords(hSpans, lt, 0, { stagger: 0.04, dur: 0.4 });
+      let reach = 0;
+      for (let i = 1; i < at.length; i++) reach += ((mid[i] - mid[i - 1]) / total) * E.inOutCubic(prog(lt, at[i] - 0.3, at[i] + 0.05));
+      rail.style.opacity = clamp(lt / 0.3);
+      run.style.transform = wide ? `scaleX(${reach})` : `scaleY(${reach})`;
+      const now = at.filter((a) => a <= lt).length - 1;
+      rows.forEach((x, i) => {
+        const p = E.outExpo(prog(lt, at[i], at[i] + 0.4));
+        x.txt.style.opacity = clamp(p * 2) * (i === now ? 1 : 0.72);
+        x.txt.style.transform = wide ? `translateY(${(1 - p) * 2.5 * U}px)` : `translateX(${(1 - p) * 3 * U}px)`;
+        x.dot.classList.toggle('on', lt >= at[i]);
+        x.dot.style.transform = `scale(${lt >= at[i] ? 1 + 0.16 * (1 - E.outCubic(prog(lt, at[i], at[i] + 0.35))) : 0.82})`;
+      });
+    };
+  };
+
+  /** A message thread. Illustrative only: never a real person's messages. */
+  S.chat = (s, host) => {
+    const box = el('div', 'content left', host);
+    const inner = el('div', 'chat', box);
+    if (s.title) el('div', 'body chat-title', inner, s.title);
+    const rows = s.messages.map((m) => {
+      const r = el('div', 'chat-row ' + (m.from === 'me' ? 'me' : 'them'), inner);
+      const b = el('div', 'bubble', r); const t = el('span', null, b, m.text);
+      const dots = el('div', 'dots', r); for (let i = 0; i < 3; i++) el('i', null, dots);
+      return { r, b, t, dots };
+    });
+    fitScene(box, inner, [], 1.35);
+    const at = ctx.syncAt(s.messages.map((m) => m.say || m.text), { from: 0.05 });
+    at[0] = Math.min(at[0], 0.02);
+    for (let i = 1; i < at.length; i++) at[i] = Math.max(at[i], at[i - 1] + 0.35);
+    rows.forEach((x, i) => { ctx.event('pop', at[i], { i }); ctx.readable(x.b, at[i] + 0.25, s.dur, s.messages[i].text, { spoken: true }); });
+    return (lt) => rows.forEach((x, i) => {
+      const p = E.outBack(prog(lt, at[i], at[i] + 0.3)), typing = i > 0 && lt >= at[i] - 0.45 && lt < at[i];
+      x.b.style.visibility = lt >= at[i] ? 'visible' : 'hidden';
+      x.b.style.transform = `scale(${0.8 + 0.2 * p})`;
+      x.dots.style.display = typing ? '' : 'none';
+      if (typing) [...x.dots.children].forEach((d, j) => { d.style.opacity = 0.35 + 0.65 * Math.max(0, Math.sin(lt * 11 - j * 0.9)); });
+    });
+  };
+
   /** Custom HTML scene. Elements animate with data-in="rise|fade|pop|blur|left|right|scale|draw" data-at="0.4" data-dur="0.6". */
   S.html = (s, host) => {
     if (s.css) { const st = el('style', null, document.head); st.textContent = D.html[s.id]?.css || ''; }
     const box = el('div', 'content ' + (s.align || 'center'), host);
     box.innerHTML = D.html[s.id]?.html || '';
     box.querySelectorAll('img[src]').forEach((im) => { const a = ctx.asset(im.getAttribute('src')); if (a) im.src = a; pending.add(im.decode().catch(() => {})); });
+    const spoken = ctx.vo(s.id);
+    // each cue stands alone (page order is not speaking order); "you#2" is the second "you"
+    const sayAt = [...box.querySelectorAll('[data-in][data-say]')].map((n) => {
+      const [phrase, nth] = n.dataset.say.split('#');
+      const keys = phrase.toLowerCase().split(/\s+/).map((w) => w.replace(/[^a-z0-9]/g, '')).filter(Boolean);
+      const hits = keys.length ? spoken.filter((_, i) => keys.every((q, j) => spoken[i + j]?.norm === q)) : [];
+      const hit = hits[Math.max(0, (+nth || 1) - 1)];
+      return hit ? Math.max(0, hit.start - 0.06) : null;
+    });
     const anims = [...box.querySelectorAll('[data-in]')].map((n) => {
-      const kind = n.dataset.in, at = +n.dataset.at || 0, dur = +n.dataset.dur || 0.6;
+      // data-say="word" enters on that spoken word; data-at is the time when the voice never says it
+      const heard = n.dataset.say ? sayAt.shift() : null;
+      const kind = n.dataset.in, at = heard ?? (+n.dataset.at || 0), dur = +n.dataset.dur || (heard != null ? 0.35 : 0.6);
       if (n.dataset.words != null) { const text = n.textContent; n.textContent = ''; n._spans = kinetic(n, text); }
       if (n.dataset.sfx) ctx.event(n.dataset.sfx, at);
       if (n.dataset.readable != null) ctx.readable(n, at + dur, s.dur, n.textContent);
@@ -1025,25 +1262,23 @@
     }
     const build = S[s.type] || S.title;
     const upd0 = build(s, cam);
-    const lab = s.label && s.type !== 'outro' ? lowerThird(s, node) : null;
+    // on a stat, a plain label is the line under the number, not a name tag
+    const lab = s.label && s.type !== 'outro' && !(s.type === 'stat' && typeof s.label === 'string') ? lowerThird(s, node) : null;
     const upd = lab ? (lt) => { upd0(lt); lab(lt); } : upd0;
     node.style.display = 'none';
     return { s, node, cam, upd, bgUpd };
   });
   curScene = null;
 
-  // transition windows (seconds), centred on each cut
-  const TW = { glitch: 0.34, 'rgb-split': 0.42, 'zoom-blur': 0.5, 'light-leak': 0.8, 'clock-wipe': 0.62, pixelate: 0.56, checkerboard: 0.8, flip: 0.6 };
-  const twin = (s) => (s.transition === 'cut' ? 0 : s.transition === 'flash' ? 0.2 : TW[s.transition] || Math.min(0.6, Math.max(0.36, TL.beat * 0.75)));
   scenes.forEach((sc, i) => { if (i > 0) { const w = twin(sc.s); sc.tin = w; scenes[i - 1].tout = w; sc.tkind = sc.s.transition; if (w > 0) events.push({ type: sc.s.transition === 'flash' ? 'flash' : sc.s.transition === 'glitch' ? 'glitch' : 'whoosh', t: sc.s.start - w / 2, scene: sc.s.id, dur: w, kind: sc.s.transition }); } });
   scenes.forEach((sc) => { sc.tin = sc.tin || 0; sc.tout = sc.tout || 0; });
   // A scene that slides or fades in starts its entrances a few frames before the cut, so it
   // arrives with its content already moving instead of as an empty frame. Text leading the
   // voice by ~6 frames is normal editing; sounds tied to on-screen actions move with it.
-  scenes.forEach((sc) => { sc.lead = sc.tin > 0 ? Math.min(0.2, sc.tin / 2) : 0; });
+  scenes.forEach((sc) => { sc.lead = leadFor(sc.s); });
   const leadOf = (id) => scenes.find((x) => x.s.id === id)?.lead || 0;
   const MUSIC_TIED = new Set(['impact', 'whoosh', 'flash', 'glitch']);
-  events.forEach((e) => { if (!MUSIC_TIED.has(e.type)) e.t = +(e.t - leadOf(e.scene)).toFixed(4); });
+  events.forEach((e) => { if (!MUSIC_TIED.has(e.type)) e.t = +Math.max(0, e.t - leadOf(e.scene)).toFixed(4); });
   readables.forEach((r) => { const l = leadOf(r.scene); r.start -= l; r.end -= l; });
   // Readability windows exclude the outgoing transition
   readables.forEach((r) => { const sc = scenes.find((x) => x.s.id === r.scene); r.end = Math.min(r.end, sc.s.start + sc.s.dur - sc.tout / 2); });
@@ -1160,6 +1395,8 @@
       }
     }
     if (!cue) return;
+    const under = scenes.find((sc) => t >= sc.s.start && t < sc.s.start + sc.s.dur);
+    capLayer.classList.toggle('inv', !!under && under.node.classList.contains('inv'));
     const style = D.captions.style;
     const p = prog(t, cue.start, cue.start + 0.12);
     capBox.style.opacity = E.outCubic(p);
@@ -1257,7 +1494,7 @@
     return out;
   }
   function hideText(ids, on) {
-    ids.forEach((i) => { const r = readables[i]; const node = r.caption ? capLayer.querySelector('.cap') : r.node; if (!node) return; node.style.color = on ? 'transparent' : ''; node.querySelectorAll('*').forEach((k) => { if (on) { k.dataset.fxc = k.style.color; k.style.color = 'transparent'; k.style.textShadow = 'none'; k.style.webkitTextStroke = '0'; } else { k.style.color = k.dataset.fxc || ''; k.style.textShadow = ''; k.style.webkitTextStroke = ''; } }); if (on) { node.style.textShadow = 'none'; node.style.webkitTextStroke = '0'; } else { node.style.textShadow = ''; node.style.webkitTextStroke = ''; } });
+    ids.forEach((i) => { const r = readables[i]; const node = r.caption ? capLayer.querySelector('.cap') : r.node; if (!node) return; node.style.color = on ? 'transparent' : ''; node.querySelectorAll('*').forEach((k) => { if (on) { k.dataset.fxc = k.style.color; k.dataset.fxb = k.style.background; if (r.caption) k.style.background = 'transparent'; k.style.color = 'transparent'; k.style.textShadow = 'none'; k.style.webkitTextStroke = '0'; } else { k.style.color = k.dataset.fxc || ''; if (r.caption) k.style.background = k.dataset.fxb || ''; k.style.textShadow = ''; k.style.webkitTextStroke = ''; } }); if (on) { node.style.textShadow = 'none'; node.style.webkitTextStroke = '0'; } else { node.style.textShadow = ''; node.style.webkitTextStroke = ''; } });
   }
 
   window.FX = {
@@ -1265,7 +1502,7 @@
     measure,
     hideText,
     events: events.sort((a, b) => a.t - b.t),
-    readables: readables.map((r, i) => ({ i, scene: r.scene, caption: !!r.caption, start: +r.start.toFixed(3), end: +r.end.toFixed(3), text: r.text })),
+    readables: readables.map((r, i) => ({ i, scene: r.scene, caption: !!r.caption, spoken: !!r.spoken, start: +r.start.toFixed(3), end: +r.end.toFixed(3), text: r.text })),
     scenes: scenes.map((sc) => ({ id: sc.s.id, start: sc.s.start, dur: sc.s.dur, tin: sc.tin, tout: sc.tout })),
     safe: { ...SAFE, contentBottom, W, H, name: F.name },
     text: () => document.getElementById('stage').innerText,

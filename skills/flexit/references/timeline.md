@@ -47,6 +47,10 @@ Brand (colors, fonts, logo, url, install, handle, pronounce) lives in `flexit.co
 | `clean` | White with shadow |
 | `loud` | Heavy uppercase with outline |
 
+`pacing`: `normal` (default) lets scenes breathe; `tight` follows the voice with no dead air and cuts on the half beat, for reels.
+
+`audio.voice.timing`: `exact` (default) lines the script up with the audio on this machine so captions and cards land on the word (English); `estimate` skips that model.
+
 ## Common scene fields
 
 | Field | Meaning |
@@ -58,6 +62,7 @@ Brand (colors, fonts, logo, url, install, handle, pronounce) lives in `flexit.co
 | `transition` | how this scene comes in (tone sets the default). Calm: `cut`, `fade`, `push`, `rise`, `wipe`, `zoom`. With character: `light-leak` (warm film flare), `zoom-blur`, `rgb-split`, `glitch` (with a digital stutter sound), `pixelate`, `clock-wipe`, `checkerboard` (accent tiles sweep across), `flip` (3D card turn). Use the second group once or twice per video, where the cut means something |
 | `label` | a lower third: `"Name"` or `{ "name": "Athul Iyju Jacob", "role": "Founder", "at": 0.5 }`. It slides in above the subtitles and out before the scene ends |
 | `watermark` | `false` hides the corner watermark on this scene |
+| `captions` | `true` or `false`: show or hide the burned-in captions on this scene. `slam` and synced `title` scenes hide them, because their text is the caption |
 | `chapter` | starts a YouTube chapter here, with this title (only used when the video is long enough for chapters) |
 | `drop` | `true` on the reveal scene: the music drops here |
 | `poster` | `true` to use this scene's settled frame as the thumbnail |
@@ -73,7 +78,7 @@ Any image or footage field can be per-format: `{ "landscape": "a.png", "vertical
 
 ### title
 Big kinetic headline.
-`kicker` (small label above), `text` (required), `sub`, `align` (`center` | `left`), `size` (scale, default 1), `style` (`rise` | `fade` | `pop` | `blur`).
+`kicker` (small label above), `text` (required), `sub`, `align` (`center` | `left`), `size` (scale, default 1), `style` (`rise` | `fade` | `pop` | `blur`), `sync` (`true`: each word lands as the voice says it; use the spoken words as the text).
 
 ### terminal
 A real command typed and its real output streamed in, scaled to fit the scene.
@@ -112,13 +117,33 @@ A real quote from a real person who said it publicly.
 Full-bleed stock or own footage with a headline over a scrim.
 `src` (video or image, or per-format object), `text`, `sub`, `textAt` (`left` | `bottom`), `dim` (scrim strength %, default 82 to 88), `from` (start offset in the clip, s), `speed`.
 
+### slam
+One phrase at a time filling the frame, cut on the voice.
+`parts` (1 to 12 short phrases, in spoken order), `size` (scale).
+
+### strike
+A belief crossed out, then what is true.
+`wrong`, `right`, `say` (the spoken word or phrase the new line lands on, when the line itself is not spoken).
+
+### compare
+Two sides, the first dimming as the second lands. Stacked on tall formats.
+`left` and `right`: `{ "title", "items": [up to 4 short lines] }`, `heading`, `neutral` (`true`: dots instead of cross and check, and neither side dims).
+
+### path
+2 to 5 connected steps; the line runs to each one as it is said.
+`items`: `[{ label, detail, say }]`, `title`.
+
+### chat
+A message thread with typing dots. For illustration only: never present invented messages as a real person's.
+`messages`: `[{ "from": "me" | "them", "text", "say" }]` (1 to 6), `title`.
+
 ### outro
 Logo or wordmark, tagline, call to action, handle, optional QR.
 `text` (wordmark if no logo), `logo` (svg/png, defaults to brand logo), `sub`, `cta` (defaults to brand install command, then url), `ctaStyle` (`solid` | `ghost`), `handle`, `qr` (`true` for the brand url, or a url).
 
 ### html
 Escape hatch for custom layouts or the project's own components.
-`html` (string or .html file), `css` (string or .css file), `align`. Animate any element with `data-in="rise|fade|pop|blur|left|right|scale|draw" data-at="0.4" data-dur="0.6"`; add `data-words` to animate word by word, `data-readable` to include it in reading-time and contrast checks, `data-fit="8"` to auto-fit text to a max size in units, `data-sfx="pop"` to trigger a sound.
+`html` (string or .html file), `css` (string or .css file), `align`. Animate any element with `data-in="rise|fade|pop|blur|left|right|scale|draw" data-at="0.4" data-dur="0.6"`; add `data-words` to animate word by word, `data-readable` to include it in reading-time and contrast checks, `data-fit="8"` to auto-fit text to a max size in units, `data-sfx="pop"` to trigger a sound, `data-say="word"` to enter on that spoken word or phrase instead of at a time (`"you#2"` for the second "you").
 
 ## Units and safe areas
 

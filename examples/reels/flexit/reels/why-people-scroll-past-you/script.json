@@ -1,0 +1,16 @@
+{
+  "topic": "Why people scroll past you",
+  "goal": "save",
+  "audience": "small business owners who write their own posts",
+  "length": 25,
+  "keywords": ["first line", "caption hook"],
+  "hook": { "formula": "not-the-reason", "options": ["You are losing customers in the first line of your caption.", "Nobody reads your second line. Here is why."] },
+  "scenes": [
+    { "id": "hook", "vo": "Your logo is not the reason people scroll past you.", "show": "One phrase at a time, filling the frame. Keyword on screen: first line" },
+    { "id": "cause", "vo": "It's your first line. It talks about you.", "show": "A post whose first line starts with We are, the word We circled" },
+    { "id": "swap", "vo": "So don't open with who you are. Open with what they are losing.", "show": "The old opening crossed out, the new one under it" },
+    { "id": "steps", "vo": "Name the problem. Say what it costs them. Then show the way out.", "show": "Three connected steps, each lit as it is said" },
+    { "id": "proof", "vo": "Same business. One line gets ignored. The other gets a reply.", "show": "Two openings for the same clinic, side by side" },
+    { "id": "end", "vo": "Save this for the next time you write a post.", "show": "Old Port and the save prompt" }
+  ]
+}

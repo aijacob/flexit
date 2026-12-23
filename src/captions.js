@@ -1,16 +1,49 @@
 import fs from 'node:fs';
 
 /**
+ * Cut words into caption phrases for reels: sentences stay apart, long ones split into even parts
+ * that do not end on a word like "the", and no word is left on its own.
+ */
+export function phrases(ws, maxChars = 30) {
+  const len = (a, b) => { let n = -1; for (let i = a; i < b; i++) n += ws[i].text.length + 1; return n; };
+  const out = [];
+  let a = 0;
+  ws.forEach((w, i) => {
+    if (!/[.!?]["”’)]*$/.test(w.text) && i < ws.length - 1) return;
+    const b = i + 1, parts = Math.ceil(len(a, b) / (maxChars + 2)), ideal = len(a, b) / parts;
+    // best[k] = cheapest way to cut words a..k
+    const best = [{ cost: 0, from: -1 }];
+    for (let e = 1; e <= b - a; e++) {
+      best[e] = { cost: Infinity, from: 0 };
+      for (let f = 0; f < e; f++) {
+        const n = len(a + f, a + e), whole = f === 0 && e === b - a, last = ws[a + e - 1].text;
+        if (n > maxChars + 2 && e - f > 1) continue;
+        let cost = ((n - ideal) / 6) ** 2;
+        if (e - f === 1 && !whole) cost += 12;
+        if (e < b - a) cost += /[,;:]$/.test(last) ? -4 : BIND.has(last.toLowerCase().replace(/[^a-z']/g, '')) ? 5 : 0;
+        if (best[f].cost + cost < best[e].cost) best[e] = { cost: best[f].cost + cost, from: f };
+      }
+    }
+    const cuts = [];
+    for (let e = b - a; e > 0; e = best[e].from) cuts.unshift([a + best[e].from, a + e]);
+    for (const [x, y] of cuts) out.push(ws.slice(x, y));
+    a = b;
+  });
+  return out;
+}
+
+/**
  * Build caption cues from placed voiceover clips.
  * clips: { sceneId: { words:[{text,start,end}] } }, scenes carry voAt (global seconds).
  * Cues stay short (about 32 characters) so they fit two lines on vertical and one on landscape.
  */
-export function buildCues(tl, clips, { maxChars = 32, minDur = 0.8 } = {}) {
+export function buildCues(tl, clips, { maxChars = tl.pacing === 'tight' ? 30 : 32, slack = tl.pacing === 'tight' ? 2 : 10, minDur = tl.pacing === 'tight' ? 0.5 : 0.8 } = {}) {
   const cues = [];
   for (const s of tl.scenes) {
     const c = clips[s.id];
     if (!c) continue;
     const ws = c.words.map((w) => ({ text: w.text, start: +(s.voAt + w.start).toFixed(3), end: +(s.voAt + w.end).toFixed(3) }));
+    if (tl.pacing === 'tight') { for (const g of phrases(ws, maxChars)) cues.push({ scene: s.id, words: g, start: g[0].start, end: g[g.length - 1].end }); continue; }
     let cur = [];
     const flush = () => { if (cur.length) cues.push({ scene: s.id, words: cur, start: cur[0].start, end: cur[cur.length - 1].end }); cur = []; };
     ws.forEach((w, i) => {
@@ -30,8 +63,8 @@ export function buildCues(tl, clips, { maxChars = 32, minDur = 0.8 } = {}) {
     const short = q.words.length <= 2 || q.end - q.start < 0.9;
     if (!short) continue;
     const next = cues[i + 1], prev = cues[i - 1];
-    if (next && next.scene === q.scene && len(q) + len(next) <= maxChars + 10) { next.words = [...q.words, ...next.words]; next.start = q.start; cues.splice(i, 1); i--; }
-    else if (prev && prev.scene === q.scene && len(q) + len(prev) <= maxChars + 10) { prev.words = [...prev.words, ...q.words]; prev.end = q.end; cues.splice(i, 1); i--; }
+    if (next && next.scene === q.scene && len(q) + len(next) <= maxChars + slack) { next.words = [...q.words, ...next.words]; next.start = q.start; cues.splice(i, 1); i--; }
+    else if (prev && prev.scene === q.scene && len(q) + len(prev) <= maxChars + slack) { prev.words = [...prev.words, ...q.words]; prev.end = q.end; cues.splice(i, 1); i--; }
   }
   // timing hygiene: minimum duration, no overlaps, short hold after the last word
   cues.sort((a, b) => a.start - b.start);

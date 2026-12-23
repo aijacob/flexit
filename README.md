@@ -61,11 +61,34 @@ Styles use your brand colours; they change type, surfaces, motion and subtitle d
 
 It even checks that your keyword is **said or shown in the first 3 seconds of the video**, because TikTok and Instagram search read speech and on-screen text. The rules were researched in December 2026, and the sources are in [platforms.md](skills/flexit/references/platforms.md).
 
+## Reel mode: many short videos, one look
+
+For reels that teach, argue or explain, week after week.
+
+```bash
+flexit reel new "Why people scroll past you" --goal save
+flexit reel script why-people-scroll-past-you     # checks the hook, length, claims and the ask
+flexit reel approve why-people-scroll-past-you    # you say yes to the words
+flexit reel tasks why-people-scroll-past-you      # what each scene needs, with the time of every word
+flexit reel render --all                          # every reel that is waiting, with its cover
+flexit reel export --all --start 2027-01-04       # hand them to primetime for scheduling
+```
+
+- **36 hook formulas**, each with what has to be true before you use it. New reels are steered away from the openings your last ones used.
+- **Your words, approved.** A figure with no source blocks the script. Nothing renders until a person approves the exact lines, and changing one asks again.
+- **Everything lands on the word.** The script is lined up with the audio on your machine, to within about a frame on average, so captions, cards and steps arrive as they are said.
+- **One file per scene**, so several agents can design a reel at once, each checking its own scene.
+- **Scenes made for explaining**: `slam`, `strike`, `compare`, `path`, `chat`, and headlines that build word by word.
+- **A cover for each reel**, sized for the feed and kept inside the profile grid's crop.
+- **No dead air.** Tight pacing cuts on the voice and the half beat.
+
+The colors, fonts, voice, captions and score mood come from `flexit.config.json`, so every reel looks like the same account. How to write and design them: [reels.md](skills/flexit/references/reels.md). Two finished ones: [examples/reels](examples/reels).
+
 ## Why it is different
 
 - **Voiceover that runs on your machine.** [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) is built in: free, offline, no key, using the full-quality model and its top-graded voice (`af_heart`) by default. `flexit voices` samples the best voices so you can pick by ear. ElevenLabs and OpenAI voices plug in with a key.
 - **An original score for every video.** FlexIt composes the music on the same beat grid as your cuts, so every scene change lands on a beat, the drop lands on your reveal, and the music ducks under every spoken line. Nothing to license.
-- **Subtitles timed to the voice.** Word-level highlighting, merged so no caption flashes by, placed above each platform's interface.
+- **Subtitles timed to the voice.** Word-level highlighting from exact word times, merged so no caption flashes by, placed above each platform's interface.
 - **One timeline, three formats.** Layouts adapt per aspect ratio. No re-running and getting a different video.
 - **Shows the real thing.** `flexit term record` runs your CLI and replays its real output. `flexit shoot` screenshots your site or clicks through a flow with a moving cursor. Code scenes use your real snippets.
 - **Stock footage only with your yes.** FlexIt shows numbered previews of Pexels or Pixabay clips and asks before adding any. A clip nobody approved fails the render, and credits are recorded for you. Turn stock off entirely in the brief.
@@ -101,7 +124,7 @@ npx flexit-cli preview         # stills of every scene and cut, per format
 npx flexit-cli render          # the whole thing
 ```
 
-Needs Node 20+ and ffmpeg (`winget install ffmpeg`, `brew install ffmpeg`, or `apt install ffmpeg`). The first voiceover downloads the ~90 MB Kokoro model once.
+Needs Node 20+ and ffmpeg (`winget install ffmpeg`, `brew install ffmpeg`, or `apt install ffmpeg`). The first voiceover downloads the Kokoro voice (~310 MB) and the word-timing model (~95 MB) once.
 
 ## A timeline
 
@@ -132,7 +155,7 @@ A few extras work on any scene:
 - **Lower thirds.** `"label": { "name": "Athul Iyju Jacob", "role": "Founder" }` slides a name tag in above the subtitles.
 - **A corner watermark.** `"look": { "watermark": true }` keeps your logo in a safe corner on every scene except the outro.
 
-**Scene types:** `title`, `terminal`, `code`, `screen`, `flow`, `features`, `stat`, `chart`, `quote`, `footage`, `outro`, and `html` for anything custom. **Transitions:** `cut`, `fade`, `push`, `wipe`, `zoom`, `flash`, `rise`, `glitch`, `rgb-split`, `zoom-blur`, `light-leak`, `clock-wipe`, `pixelate`, `checkerboard`, `flip`. **Tones:** `default`, `polished`, `yc-parody`, `chaotic`, `deadpan`, `cinematic`, `app-store`, `chill`. Full reference: [skills/flexit/references/timeline.md](skills/flexit/references/timeline.md).
+**Scene types:** `title`, `terminal`, `code`, `screen`, `flow`, `features`, `stat`, `chart`, `quote`, `footage`, `slam`, `strike`, `compare`, `path`, `chat`, `outro`, and `html` for anything custom. **Transitions:** `cut`, `fade`, `push`, `wipe`, `zoom`, `flash`, `rise`, `glitch`, `rgb-split`, `zoom-blur`, `light-leak`, `clock-wipe`, `pixelate`, `checkerboard`, `flip`. **Tones:** `default`, `polished`, `yc-parody`, `chaotic`, `deadpan`, `cinematic`, `app-store`, `chill`. Full reference: [skills/flexit/references/timeline.md](skills/flexit/references/timeline.md).
 
 ## Commands
 
@@ -155,6 +178,7 @@ A few extras work on any scene:
 | `flexit kit --guide` | What works on each platform now: hooks, hashtags, links, keywords |
 | `flexit thumbnail --text "hook"` | A 1280×720 YouTube thumbnail in your brand, beside a screenshot with `--image` |
 | `flexit brand save <name>` | Keep this project's colors, fonts, logo and voice as a brand; `flexit brand use <name>` applies it to another project |
+| `flexit reel` | Reels in series: `hooks`, `new`, `script`, `approve`, `tasks`, `check`, `render`, `export`, `list` |
 | `flexit status` | Where the project stands (brief, timeline, assets, render, checks, post copy) and the next step |
 | `flexit doctor` | What is installed, what is missing, how to fix it |
 
@@ -220,7 +244,8 @@ The check report is posted to the job summary, the files are uploaded as an arti
 - Footage and music must be plain media files. Playlists and ffmpeg scripts, which can point ffmpeg at other files, are refused.
 - `shoot --steps` can only navigate to web pages, or to files inside the site folder you pointed it at.
 - Content fetched from websites is treated as data. The skill never runs anything it downloaded.
-- `flexit captions` transcribes on your machine. The audio is never uploaded.
+- `flexit captions` transcribes on your machine, and voiceover word times are measured there too. The audio is never uploaded.
+- A reel renders only after a person approves its exact words, and `reel export` writes files without posting anything.
 - The MCP server only reaches projects inside the folder it was started in, and it has no tools that run commands, open web pages or add stock footage. Those stay with a person at a terminal.
 - Brand profiles copy only images and fonts, and `brand use` copies them into the project so renders never read outside it.
 
