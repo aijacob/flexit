@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { isInside } from '../src/safety.js';
+import { loadModel } from '../src/util.js';
 import { normalise } from '../src/timeline.js';
 import { translatedClips, buildCues } from '../src/captions.js';
 import { scriptOf, captionFont } from '../src/fonts.js';
@@ -185,6 +186,16 @@ test('a logo, font or music file in the project config works from inside a reel'
   assert.equal(tl.brand.logo, '../../brand/logo.svg');
   assert.equal(config.logo, 'brand/logo.svg', 'the config itself is not touched');
   assert.ok(normalise({ scenes: [{ type: 'title', text: 'x' }] }, { base, config: { logo: '../../../etc/hosts' }, configFile }).errors.length, 'still nothing from outside the project');
+});
+
+test('a model file locked by a scan is tried again; other failures are not', async () => {
+  let n = 0;
+  assert.equal(await loadModel(async () => { if (++n < 3) throw new Error('Load model from x.onnx failed:system error number 13'); return 'ok'; }, { wait: 1 }), 'ok');
+  assert.equal(n, 3);
+  n = 0;
+  await assert.rejects(loadModel(async () => { n++; throw new Error('404 not found'); }, { wait: 1 }), /404/);
+  assert.equal(n, 1);
+  await assert.rejects(loadModel(async () => { throw new Error('EBUSY'); }, { wait: 1, tries: 2 }), /EBUSY/);
 });
 
 test('new scenes say what they need', () => {

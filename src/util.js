@@ -158,6 +158,20 @@ export async function probe(file, { safe = false } = {}) {
   return out;
 }
 
+/**
+ * Load a speech model, trying again when the file is briefly locked. On Windows the antivirus holds a
+ * file it has never seen while it scans it, so the first load right after a download can be refused.
+ */
+export async function loadModel(load, { tries = 6, wait = 1500 } = {}) {
+  for (let i = 1; ; i++) {
+    try { return await load(); } catch (e) {
+      if (i >= tries || !/system error number (5|13|32|33)\b|EACCES|EBUSY|EPERM|being used by another process/i.test(String(e?.message || e))) throw e;
+      if (i === 1) log.info('the model file is locked, probably by an antivirus scan; trying again');
+      await new Promise((r) => setTimeout(r, wait * i));
+    }
+  }
+}
+
 const closers = [];
 /** Something to close before the process ends, such as a loaded speech model. */
 export const beforeExit = (fn) => { closers.push(fn); };
