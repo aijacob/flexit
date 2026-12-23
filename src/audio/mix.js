@@ -86,7 +86,8 @@ export async function mixdown({ duration, music, sfx, vo = [], workDir, lufs = -
   const meas = await ffmpeg(['-i', pre, '-af', `loudnorm=${target}:print_format=json`, '-f', 'null', '-']);
   const j = JSON.parse(meas.slice(meas.lastIndexOf('{'), meas.lastIndexOf('}') + 1));
   const final = path.join(workDir, 'mix.wav');
-  await ffmpeg(['-y', '-i', pre, '-af', `loudnorm=${target}:measured_I=${j.input_i}:measured_TP=${j.input_tp}:measured_LRA=${j.input_lra}:measured_thresh=${j.input_thresh}:offset=${j.target_offset}:linear=true,aresample=${SR}`, '-ar', String(SR), '-c:a', 'pcm_s16le', final]);
+  // '-ac 2' is needed: ffmpeg 6.0, the build npm installs on a Mac, stops here when the layout is not stated.
+  await ffmpeg(['-y', '-i', pre, '-af', `loudnorm=${target}:measured_I=${j.input_i}:measured_TP=${j.input_tp}:measured_LRA=${j.input_lra}:measured_thresh=${j.input_thresh}:offset=${j.target_offset}:linear=true,aresample=${SR}`, '-ar', String(SR), '-ac', '2', '-c:a', 'pcm_s16le', final]);
   log.info(`mix: input ${(+j.input_i).toFixed(1)} LUFS → target ${lufs} LUFS${hasVo ? `, music ducked ${duckDb} dB under voice` : ''}`);
   try { fs.unlinkSync(pre); } catch { /* keep going */ }
   return { file: final };

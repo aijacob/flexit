@@ -3,7 +3,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 
-function real(p) { try { return fs.realpathSync(p); } catch { return path.resolve(p); } }
+/** `p` with symlinks resolved. For a path that does not exist yet, the part that does exist is resolved. */
+function real(p) {
+  const abs = path.resolve(p);
+  try { return fs.realpathSync(abs); } catch { /* not there yet */ }
+  const up = path.dirname(abs);
+  return up === abs ? abs : path.join(real(up), path.basename(abs));
+}
 
 /** True when `p` (after resolving symlinks) is inside `root`. */
 export function isInside(root, p) {
