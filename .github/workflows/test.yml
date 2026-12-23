@@ -1,0 +1,78 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      # Third-party actions are pinned to full commit SHAs (v4), as in action.yml.
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+
+      - name: Install
+        shell: bash
+        run: |
+          npm ci --no-audit --no-fund
+          node node_modules/playwright/cli.js install --with-deps chromium
+
+      - name: Unit tests
+        shell: bash
+        run: |
+          set +e
+          npm test > test.log 2>&1
+          CODE=$?
+          cat test.log
+          SUMMARY="$(grep -E '^# (pass|fail) ' test.log | tr '\n' ' ')"
+          echo "::notice title=Unit tests on $RUNNER_OS::$SUMMARY"
+          # failures show on the pull request without opening the log
+          if [ $CODE -ne 0 ]; then grep -E -A25 '^not ok' test.log | head -80 | sed -e ':a' -e 'N' -e '$!ba' -e 's/%/%25/g' -e 's/\n/%0A/g' | sed 's/^/::error title=Failing tests::/'; fi
+          exit $CODE
+
+      # Installed from the packed file, the way npm delivers it
+      - name: Render a reel with voice from the packed release
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          mkdir -p "$RUNNER_TEMP/try"
+          npm pack --pack-destination "$RUNNER_TEMP/try" > /dev/null
+          cp -r examples/reels "$RUNNER_TEMP/try/reels"
+          cd "$RUNNER_TEMP/try" && npm init -y > /dev/null && npm install --no-audit --no-fund ./flexit-cli-*.tgz
+          cd reels
+          npx --no-install flexit doctor
+          npx --no-install flexit reel render three-words-to-delete > render.log 2>&1
+          CODE=$?
+          cat render.log
+          npx --no-install flexit reel list
+          TEXT="$(tail -n 12 render.log | sed -e ':a' -e 'N' -e '$!ba' -e 's/%/%25/g' -e 's/\n/%0A/g')"
+          if [ $CODE -eq 0 ]; then echo "::notice title=Reel on $RUNNER_OS::$TEXT"; else echo "::error title=Reel on $RUNNER_OS::$TEXT"; fi
+          exit $CODE
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: reel-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/try/reels/flexit/reels/three-words-to-delete/*.mp4
+            ${{ runner.temp }}/try/reels/flexit/reels/three-words-to-delete/cover.jpg
+            ${{ runner.temp }}/try/reels/flexit/reels/three-words-to-delete/check-report.md
+          if-no-files-found: warn
