@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { spawnSync } from 'node:child_process';
-import { ffmpeg, hash, mkdirp, exists, log, FlexitError, words as splitWords, cacheRoot } from '../util.js';
+import { ffmpeg, ffmpegBuild, hash, mkdirp, exists, log, FlexitError, words as splitWords, cacheRoot } from '../util.js';
 import { readWav } from './wav.js';
 import { redact } from '../redact.js';
 import { alignWords, alignReady } from './align.js';
@@ -75,6 +75,9 @@ async function elevenTTS(text, { voice, speed, model }, out) {
   await ffmpeg(['-y', '-i', mp3, out]);
   return j.alignment || null;
 }
+
+/** ffmpeg's own resampler when the build has no soxr, which is common on Windows. */
+export const resampleTo48k = (build) => (/--enable-libsoxr\b/.test(build) ? 'aresample=48000:resampler=soxr:precision=28' : 'aresample=48000:filter_size=64:phase_shift=10:cutoff=0.97');
 
 async function openaiTTS(text, { voice, speed, model, instructions }, out) {
   const key = process.env.OPENAI_API_KEY;
@@ -232,7 +235,7 @@ export async function speakLine(text, opts, cacheDir) {
     `atrim=start=${lead.toFixed(3)}`, 'asetpts=PTS-STARTPTS',
     'areverse', 'silenceremove=start_periods=1:start_threshold=-48dB:start_silence=0.05', 'areverse',
     // clean, broadcast-style but light: high-quality resample, low cut, tame sibilance, gentle levelling
-    'aresample=48000:resampler=soxr:precision=28', 'highpass=f=70', 'deesser=i=0.35:m=0.5:f=0.5', 'acompressor=threshold=-24dB:ratio=2:attack=10:release=140:makeup=1.6:knee=4',
+    resampleTo48k(ffmpegBuild()), 'highpass=f=70', 'deesser=i=0.35:m=0.5:f=0.5', 'acompressor=threshold=-24dB:ratio=2:attack=10:release=140:makeup=1.6:knee=4',
   ].join(','), '-ar', '48000', '-ac', '1', '-c:a', 'pcm_s16le', tmpFinal]);
   const clip = readWav(tmpFinal);
   // The provider's own timings if it sends them, else the script aligned to the audio, else an estimate.

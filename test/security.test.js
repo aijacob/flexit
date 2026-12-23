@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { normalise, resolveTiming } from '../src/timeline.js';
 import { sanitizeMarkup, isInside, nonce, LIMITS } from '../src/safety.js';
 import { allowed, launchBrowser, openPage } from '../src/browser.js';
@@ -127,9 +128,9 @@ test('scanners stay fast on hostile input (no catastrophic backtracking)', () =>
 
 test('shoot goto steps cannot open local files outside the site', async () => {
   const { gotoUrl } = await import('../src/capture.js');
-  const site = 'file://' + path.join(proj, 'site', 'index.html');
+  const site = pathToFileURL(path.join(proj, 'site', 'index.html')).href;
   assert.equal(gotoUrl('/pricing', 'https://app.example/', 'https://app.example/'), 'https://app.example/pricing');
-  assert.equal(gotoUrl('about.html', site, site), 'file://' + path.join(proj, 'site', 'about.html'));
+  assert.equal(gotoUrl('about.html', site, site), pathToFileURL(path.join(proj, 'site', 'about.html')).href);
   assert.throws(() => gotoUrl('file:///etc/passwd', 'https://app.example/', 'https://app.example/'));
   assert.throws(() => gotoUrl('../../secret.txt', site, site));
   assert.throws(() => gotoUrl('javascript:alert(1)', 'https://app.example/', 'https://app.example/'));
