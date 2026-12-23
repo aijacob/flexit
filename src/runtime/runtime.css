@@ -305,6 +305,7 @@ body { -webkit-font-smoothing: antialiased; text-rendering: geometricPrecision; 
 .style-brutal .rv-card, .style-brutal .rk-row { border: 3px solid var(--fg); border-radius: 0; } .style-brutal .ck-box, .style-brutal .rv-tag { border-radius: 0; }
 .style-kinetic .rv-card, .style-kinetic .rk-row, .style-terminal .rv-card, .style-terminal .rk-row, .style-terminal .ck-box, .style-terminal .rv-tag, .style-editorial .rv-card, .style-editorial .rk-row { border-radius: 0; }
 #captions.translated .cap { font-family: var(--cap-font), var(--body), sans-serif; letter-spacing: 0; text-transform: none; font-weight: 700; line-height: 1.42; -webkit-text-stroke: 0; }
+#captions.translated[dir=rtl] .cap { font-size: calc(var(--cap-size) * 1.18); }
 #captions.translated:not(.cap-pop) .cap { text-shadow: 0 .05em 0 rgba(0,0,0,.85), 0 0 .4em rgba(0,0,0,.8), 0 0 .9em rgba(0,0,0,.55); }
 .light #captions.translated:not(.cap-pop) .cap { text-shadow: 0 0 .3em var(--bg), 0 0 .7em var(--bg); }
 #captions.translated.inv:not(.cap-pop) .cap { text-shadow: none; }

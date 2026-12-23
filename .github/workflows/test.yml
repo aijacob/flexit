@@ -17,6 +17,9 @@ jobs:
     name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
+    env:
+      # the speech engine's installer otherwise fetches GPU libraries nobody uses here, and gives up when that fails
+      ONNXRUNTIME_NODE_INSTALL_CUDA: skip
     strategy:
       fail-fast: false
       matrix:
@@ -73,7 +76,7 @@ jobs:
         shell: bash
         run: |
           set +e
-          node test/e2e/versions.js > versions.log 2>&1
+          FLEXIT_ROOT="$RUNNER_TEMP/try/node_modules/flexit-cli" node test/e2e/versions.js > versions.log 2>&1
           CODE=$?
           cat versions.log
           TEXT="$(tail -n 14 versions.log | sed -e ':a' -e 'N' -e '$!ba' -e 's/%/%25/g' -e 's/\n/%0A/g')"

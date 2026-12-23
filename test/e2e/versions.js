@@ -6,14 +6,16 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { speakLine } from '../../src/audio/voice.js';
-import { readWav, writeWav } from '../../src/audio/wav.js';
-import { cacheRoot, closeAll, exists, probe } from '../../src/util.js';
+import { pathToFileURL } from 'node:url';
+
+// FLEXIT_ROOT points at an installed copy, so CI tests what npm delivers instead of this checkout
+const app = path.resolve(process.env.FLEXIT_ROOT || '.'), from = (f) => import(pathToFileURL(path.join(app, 'src', f)).href);
+const { speakLine } = await from('audio/voice.js'), { readWav, writeWav } = await from('audio/wav.js'), { cacheRoot, closeAll, exists, probe } = await from('util.js');
 
 const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'flexit-e2e-')));
 const dir = path.join(root, 'flexit', 'reels', 'test-reel');
 const write = (f, d) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(d)); };
-const flexit = (...args) => { const r = spawnSync(process.execPath, [path.resolve('bin/flexit.js'), 'reel', ...args], { cwd: root, encoding: 'utf8', maxBuffer: 1e8 }); process.stdout.write(r.stdout + r.stderr); assert.equal(r.status, 0, `flexit reel ${args.join(' ')} ended with ${r.status} ${r.signal || ''}`); return r.stdout + r.stderr; };
+const flexit = (...args) => { const r = spawnSync(process.execPath, [path.join(app, 'bin', 'flexit.js'), 'reel', ...args], { cwd: root, encoding: 'utf8', maxBuffer: 1e8 }); process.stdout.write(r.stdout + r.stderr); assert.equal(r.status, 0, `flexit reel ${args.join(' ')} ended with ${r.status} ${r.signal || ''}`); return r.stdout + r.stderr; };
 
 write(path.join(root, 'flexit.config.json'), { name: 'Old Port', url: 'oldport.ae' });
 write(path.join(dir, 'script.json'), {
