@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { normalise, resolveTiming, SCENE_TYPES } from '../src/timeline.js';
 import { phrases, buildCues } from '../src/captions.js';
 import { spell, numberWords, viterbi, alignScores } from '../src/audio/align.js';
-import { spokenWords, spokenRepeats } from '../src/audio/voice.js';
+import { spokenWords, spokenRepeats, resampleTo48k } from '../src/audio/voice.js';
 import { readingNeed } from '../src/checks.js';
 import { HOOKS, HOOK_GROUPS, GOALS, suggestHooks } from '../src/reel/hooks.js';
 import { lintScript, scriptHash, estimateSeconds } from '../src/reel/script.js';
@@ -179,6 +179,12 @@ test('word timing: letters are placed where the scores say, and a mismatch is re
   const gap = alignScores([{ written: 'Hi', spoken: 'Hi' }, { written: '…', spoken: '…' }, { written: 'you', spoken: 'you' }], logp, T, V, 1);
   assert.equal(gap.length, 3);
   assert.ok(gap[1].start >= gap[0].start && gap[1].start <= gap[2].start);
+});
+
+test('voice: works on ffmpeg builds without soxr', () => {
+  assert.match(resampleTo48k('configuration: --enable-gpl --enable-libsoxr --enable-libx264'), /soxr/);
+  assert.doesNotMatch(resampleTo48k('configuration: --enable-gpl --enable-libx264'), /soxr/);
+  assert.doesNotMatch(resampleTo48k(''), /soxr/);
 });
 
 test('spoken text needs less reading time, and written repeats are a choice', () => {

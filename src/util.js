@@ -82,6 +82,13 @@ export function ffmpegBin() {
   return (ffmpegPath = null);
 }
 
+let build;
+/** The options this ffmpeg was built with, to know which optional parts it has. */
+export function ffmpegBuild() {
+  if (build === undefined) build = ffmpegBin() ? spawnSync(ffmpegBin(), ['-hide_banner', '-version'], { encoding: 'utf8' }).stdout || '' : '';
+  return build;
+}
+
 export function requireFfmpeg() {
   const bin = ffmpegBin();
   if (!bin) throw new FlexitError('ffmpeg was not found.', 'Install ffmpeg (winget install ffmpeg / brew install ffmpeg / apt install ffmpeg) or reinstall flexit-cli so its bundled ffmpeg-static downloads.');

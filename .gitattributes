@@ -1,0 +1,2 @@
+# Same line endings everywhere, so a package published from Windows matches one from Linux.
+* text=auto eol=lf
