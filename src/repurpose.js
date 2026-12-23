@@ -79,12 +79,12 @@ export async function addMusic(video, { mood = 'chill', bpm, key, seed = 7, out 
 }
 
 /** Transcribe on this machine with Whisper (word timings). Nothing is uploaded. */
-export async function transcribe(video, { model = 'onnx-community/whisper-base_timestamped', language = 'en' } = {}) {
+export async function transcribe(video, { model = 'onnx-community/whisper-base_timestamped', language = 'en', kind = 'video' } = {}) {
   if (!/^[\w.-]{1,80}\/[\w.-]{1,120}$/.test(model)) throw new FlexitError(`"${model}" is not a model name`, 'Use a Hugging Face model id like onnx-community/whisper-base_timestamped.');
   if (!/^[a-z]{2,3}$/.test(language)) throw new FlexitError(`"${language}" is not a language code`, 'Use a two-letter code such as en, ar or hi.');
-  const { args } = await mediaInput(path.resolve(video), 'video');
+  const { args } = await mediaInput(path.resolve(video), kind);
   const r = spawnSync(requireFfmpeg(), ['-hide_banner', '-loglevel', 'error', ...args, '-map', '0:a:0', '-ac', '1', '-ar', '16000', '-f', 'f32le', '-'], { maxBuffer: 1024 * 1024 * 1024 });
-  if (r.status !== 0 || !r.stdout?.length) throw new FlexitError('This video has no sound to transcribe');
+  if (r.status !== 0 || !r.stdout?.length) throw new FlexitError('There is no sound here to transcribe');
   const buf = r.stdout;
   const audio = new Float32Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length - (buf.length % 4)));
   let tf;
@@ -92,9 +92,13 @@ export async function transcribe(video, { model = 'onnx-community/whisper-base_t
   tf.env.cacheDir = path.join(cacheRoot(), 'models');
   log.info(`transcribing ${(audio.length / 16000).toFixed(0)}s on this machine (${model.split('/').pop()})`);
   const asr = await tf.pipeline('automatic-speech-recognition', model, { dtype: 'q8' });
-  const res = await asr(audio, { return_timestamps: 'word', chunk_length_s: 30, stride_length_s: 5, language });
+  let res;
+  try { res = await asr(audio, { return_timestamps: 'word', chunk_length_s: 30, stride_length_s: 5, language }); } finally { await asr.dispose(); }
   return (res.chunks || []).map((w) => ({ text: w.text.trim(), start: w.timestamp[0], end: w.timestamp[1] ?? w.timestamp[0] + 0.3 })).filter((w) => w.text);
 }
+
+/** The same for a sound file, such as a person reading a script. */
+export const transcribeAudio = (file, opts = {}) => transcribe(file, { ...opts, kind: 'audio' });
 
 /** Replace mis-heard words, e.g. {"Flex it": "FlexIt"} (a project's pronounce map, reversed). */
 export function fixWords(words, map = {}) {

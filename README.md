@@ -70,7 +70,10 @@ flexit reel new "Why people scroll past you" --goal save
 flexit reel script why-people-scroll-past-you     # checks the hook, length, claims and the ask
 flexit reel approve why-people-scroll-past-you    # you say yes to the words
 flexit reel tasks why-people-scroll-past-you      # what each scene needs, with the time of every word
+flexit reel voice why-people-scroll-past-you take.m4a   # optional: your own voice instead of a generated one
+flexit reel captions why-people-scroll-past-you --lang ar   # optional: a second version with Arabic captions
 flexit reel render --all                          # every reel that is waiting, with its cover
+flexit reel board                                 # one page with every reel, its words and how it did
 flexit reel export --all --start 2027-01-04       # hand them to primetime for scheduling
 ```
 
@@ -78,11 +81,15 @@ flexit reel export --all --start 2027-01-04       # hand them to primetime for s
 - **Your words, approved.** A figure with no source blocks the script. Nothing renders until a person approves the exact lines, and changing one asks again.
 - **Everything lands on the word.** The script is lined up with the audio on your machine, to within about a frame on average, so captions, cards and steps arrive as they are said.
 - **One file per scene**, so several agents can design a reel at once, each checking its own scene.
-- **Scenes made for explaining**: `slam`, `strike`, `compare`, `path`, `chat`, and headlines that build word by word.
+- **Your own voice, in one take.** Read the script into your phone, mistakes and all. FlexIt finds each line, keeps the last good reading, cleans it and cuts the reel to it. Nothing is uploaded.
+- **Two openings, one reel.** Add another first line and get a second version to test. `flexit reel results` compares them and says so when the numbers are too small to call.
+- **Captions in other languages.** Arabic, Hindi, Urdu, French and more, each approved by you, with right-to-left text set properly and a subtitle file.
+- **A month from one list.** `flexit reel plan topics.txt` starts every reel with its own openings, so they do not all begin the same way.
+- **Scenes made for explaining**: `slam`, `strike`, `compare`, `path`, `chat`, `reveal`, `spotlight`, `checklist`, `rank`, and headlines that build word by word.
 - **A cover for each reel**, sized for the feed and kept inside the profile grid's crop.
 - **No dead air.** Tight pacing cuts on the voice and the half beat.
 
-The colors, fonts, voice, captions and score mood come from `flexit.config.json`, so every reel looks like the same account. How to write and design them: [reels.md](skills/flexit/references/reels.md). Two finished ones: [examples/reels](examples/reels).
+The colors, fonts, voice, captions and score mood come from `flexit.config.json`, so every reel looks like the same account. How to write and design them: [reels.md](skills/flexit/references/reels.md). Examples: [examples/reels](examples/reels).
 
 ## Why it is different
 
@@ -155,7 +162,7 @@ A few extras work on any scene:
 - **Lower thirds.** `"label": { "name": "Athul Iyju Jacob", "role": "Founder" }` slides a name tag in above the subtitles.
 - **A corner watermark.** `"look": { "watermark": true }` keeps your logo in a safe corner on every scene except the outro.
 
-**Scene types:** `title`, `terminal`, `code`, `screen`, `flow`, `features`, `stat`, `chart`, `quote`, `footage`, `slam`, `strike`, `compare`, `path`, `chat`, `outro`, and `html` for anything custom. **Transitions:** `cut`, `fade`, `push`, `wipe`, `zoom`, `flash`, `rise`, `glitch`, `rgb-split`, `zoom-blur`, `light-leak`, `clock-wipe`, `pixelate`, `checkerboard`, `flip`. **Tones:** `default`, `polished`, `yc-parody`, `chaotic`, `deadpan`, `cinematic`, `app-store`, `chill`. Full reference: [skills/flexit/references/timeline.md](skills/flexit/references/timeline.md).
+**Scene types:** `title`, `terminal`, `code`, `screen`, `flow`, `features`, `stat`, `chart`, `quote`, `footage`, `slam`, `strike`, `compare`, `path`, `chat`, `reveal`, `spotlight`, `checklist`, `rank`, `outro`, and `html` for anything custom. **Transitions:** `cut`, `fade`, `push`, `wipe`, `zoom`, `flash`, `rise`, `glitch`, `rgb-split`, `zoom-blur`, `light-leak`, `clock-wipe`, `pixelate`, `checkerboard`, `flip`. **Tones:** `default`, `polished`, `yc-parody`, `chaotic`, `deadpan`, `cinematic`, `app-store`, `chill`. Full reference: [skills/flexit/references/timeline.md](skills/flexit/references/timeline.md).
 
 ## Commands
 
@@ -178,7 +185,7 @@ A few extras work on any scene:
 | `flexit kit --guide` | What works on each platform now: hooks, hashtags, links, keywords |
 | `flexit thumbnail --text "hook"` | A 1280×720 YouTube thumbnail in your brand, beside a screenshot with `--image` |
 | `flexit brand save <name>` | Keep this project's colors, fonts, logo and voice as a brand; `flexit brand use <name>` applies it to another project |
-| `flexit reel` | Reels in series: `hooks`, `new`, `script`, `approve`, `tasks`, `check`, `render`, `export`, `list` |
+| `flexit reel` | Reels in series: `hooks`, `new`, `script`, `approve`, `tasks`, `check`, `render`, `export`, `list`, `plan`, `voice`, `captions`, `board`, `results` |
 | `flexit status` | Where the project stands (brief, timeline, assets, render, checks, post copy) and the next step |
 | `flexit doctor` | What is installed, what is missing, how to fix it |
 

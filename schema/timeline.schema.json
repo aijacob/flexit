@@ -138,6 +138,35 @@
             "clean",
             "loud"
           ]
+        },
+        "lang": {
+          "type": "string",
+          "description": "language code of \"lines\", such as ar or hi"
+        },
+        "lines": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "captions in another language: scene id to translated line. The voice stays as it is"
+        },
+        "font": {
+          "type": "object",
+          "required": [
+            "src"
+          ],
+          "properties": {
+            "family": {
+              "type": "string"
+            },
+            "src": {
+              "type": "string"
+            },
+            "weight": {
+              "type": "number"
+            }
+          },
+          "description": "font file for a script FlexIt has no font for"
         }
       }
     },
@@ -226,6 +255,10 @@
               "compare",
               "path",
               "chat",
+              "reveal",
+              "spotlight",
+              "checklist",
+              "rank",
               "outro",
               "html"
             ]
@@ -481,7 +514,10 @@
           "items": {
             "type": "array",
             "items": {
-              "type": "object",
+              "type": [
+                "object",
+                "string"
+              ],
               "required": [
                 "label"
               ],
@@ -494,6 +530,10 @@
                 },
                 "say": {
                   "type": "string"
+                },
+                "no": {
+                  "type": "boolean",
+                  "description": "checklist: a cross instead of a tick"
                 }
               }
             }
@@ -678,6 +718,87 @@
                 }
               }
             }
+          },
+          "voFile": {
+            "type": "string",
+            "description": "your own recording of \"vo\", used instead of a generated voice"
+          },
+          "before": {
+            "type": [
+              "string",
+              "object"
+            ]
+          },
+          "after": {
+            "type": [
+              "string",
+              "object"
+            ]
+          },
+          "beforeLabel": {
+            "type": "string"
+          },
+          "afterLabel": {
+            "type": "string"
+          },
+          "points": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 5,
+            "items": {
+              "type": "object",
+              "required": [
+                "x",
+                "y",
+                "w",
+                "h",
+                "label"
+              ],
+              "properties": {
+                "x": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "y": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "w": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "h": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "label": {
+                  "type": "string"
+                },
+                "say": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "up": {
+            "type": "boolean",
+            "description": "rank: count from 1 up instead of down to 1"
+          },
+          "fit": {
+            "enum": [
+              "cover",
+              "contain"
+            ]
+          },
+          "position": {
+            "type": "string"
+          },
+          "zoom": {
+            "type": "number"
           }
         }
       }

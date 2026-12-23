@@ -158,6 +158,11 @@ export async function probe(file, { safe = false } = {}) {
   return out;
 }
 
+const closers = [];
+/** Something to close before the process ends, such as a loaded speech model. */
+export const beforeExit = (fn) => { closers.push(fn); };
+export async function closeAll() { for (const fn of closers.splice(0)) try { await fn(); } catch { /* it is ending anyway */ } }
+
 export function cpuCount() { return os.cpus()?.length || 2; }
 
 export function fmtTime(s) {

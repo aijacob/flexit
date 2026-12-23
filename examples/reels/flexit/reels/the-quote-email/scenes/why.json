@@ -1,0 +1,4 @@
+{ "type": "spotlight", "image": "shots/before.png", "points": [
+  { "x": 0.055, "y": 0.346, "w": 0.42, "h": 0.046, "label": "No reason beside the price", "say": "The price" },
+  { "x": 0.055, "y": 0.58, "w": 0.22, "h": 0.046, "label": "Nothing to do next", "say": "ends" }
+] }

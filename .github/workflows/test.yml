@@ -16,7 +16,7 @@ jobs:
   test:
     name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -65,6 +65,19 @@ jobs:
           npx --no-install flexit reel list
           TEXT="$(tail -n 12 render.log | sed -e ':a' -e 'N' -e '$!ba' -e 's/%/%25/g' -e 's/\n/%0A/g')"
           if [ $CODE -eq 0 ]; then echo "::notice title=Reel on $RUNNER_OS::$TEXT"; else echo "::error title=Reel on $RUNNER_OS::$TEXT"; fi
+          exit $CODE
+
+      # A recording with mistakes in it, a second opening and Arabic captions, start to finish
+      - name: Own voice, variants and languages
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          node test/e2e/versions.js > versions.log 2>&1
+          CODE=$?
+          cat versions.log
+          TEXT="$(tail -n 14 versions.log | sed -e ':a' -e 'N' -e '$!ba' -e 's/%/%25/g' -e 's/\n/%0A/g')"
+          if [ $CODE -eq 0 ]; then echo "::notice title=Versions on $RUNNER_OS::$TEXT"; else echo "::error title=Versions on $RUNNER_OS::$TEXT"; fi
           exit $CODE
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

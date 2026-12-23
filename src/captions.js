@@ -9,7 +9,7 @@ export function phrases(ws, maxChars = 30) {
   const out = [];
   let a = 0;
   ws.forEach((w, i) => {
-    if (!/[.!?]["”’)]*$/.test(w.text) && i < ws.length - 1) return;
+    if (!/[.!?؟۔।]["”’»)]*$/.test(w.text) && i < ws.length - 1) return;
     const b = i + 1, parts = Math.ceil(len(a, b) / (maxChars + 2)), ideal = len(a, b) / parts;
     // best[k] = cheapest way to cut words a..k
     const best = [{ cost: 0, from: -1 }];
@@ -20,7 +20,7 @@ export function phrases(ws, maxChars = 30) {
         if (n > maxChars + 2 && e - f > 1) continue;
         let cost = ((n - ideal) / 6) ** 2;
         if (e - f === 1 && !whole) cost += 12;
-        if (e < b - a) cost += /[,;:]$/.test(last) ? -4 : BIND.has(last.toLowerCase().replace(/[^a-z']/g, '')) ? 5 : 0;
+        if (e < b - a) cost += /[,;:،؛]$/.test(last) ? -4 : BIND.has(last.toLowerCase().replace(/[^a-z']/g, '')) ? 5 : 0;
         if (best[f].cost + cost < best[e].cost) best[e] = { cost: best[f].cost + cost, from: f };
       }
     }
@@ -51,8 +51,8 @@ export function buildCues(tl, clips, { maxChars = tl.pacing === 'tight' ? 30 : 3
       if (cur.length && len > maxChars) flush();
       cur.push(w);
       const next = ws[i + 1];
-      const strong = /[.!?]$/.test(w.text);
-      const soft = /[,;:—]$/.test(w.text) && cur.reduce((a, x) => a + x.text.length + 1, 0) > maxChars * 0.45;
+      const strong = /[.!?؟۔।]$/.test(w.text);
+      const soft = /[,;:—،؛]$/.test(w.text) && cur.reduce((a, x) => a + x.text.length + 1, 0) > maxChars * 0.45;
       if (strong || soft || !next) flush();
     });
   }
@@ -89,7 +89,7 @@ export function wrapLines(text, maxLine = 42) {
     const a = w.slice(0, i).join(' '), b = w.slice(i).join(' ');
     if (a.length > maxLine || b.length > maxLine) continue;
     const last = w[i - 1].toLowerCase().replace(/[^a-z']/g, '');
-    const score = Math.abs(a.length - b.length) + (BIND.has(last) ? 40 : 0) + (/[,.;:!?]$/.test(w[i - 1]) ? -12 : 0) + (b.length < a.length ? 0 : 3);
+    const score = Math.abs(a.length - b.length) + (BIND.has(last) ? 40 : 0) + (/[,.;:!?،؛؟۔।]$/.test(w[i - 1]) ? -12 : 0) + (b.length < a.length ? 0 : 3);
     if (!best || score < best.score) best = { score, lines: [a, b] };
   }
   return best ? best.lines : [text];
@@ -112,17 +112,35 @@ export function readingCues(tl, clips, { maxLine = 42, minDur = 1.0, maxDur = 7 
     if (cur.length && (chars([...cur, w]) > maxLine * 2 || w.end - cur[0].start > maxDur || w.start - cur[cur.length - 1].end > 1.2)) flush();
     cur.push(w);
     const n = chars(cur);
-    if (!next || /[.!?]$/.test(w.text) && n > maxLine * 0.5 || /[,;:]$/.test(w.text) && n > maxLine * 1.2) flush();
+    if (!next || /[.!?؟۔।]$/.test(w.text) && n > maxLine * 0.5 || /[,;:،؛]$/.test(w.text) && n > maxLine * 1.2) flush();
   });
   flush();
+  cues.forEach((q) => { q.start = Math.max(0, q.start - 0.05); });
   cues.forEach((q, i) => {
     const next = cues[i + 1];
-    const limit = next ? next.start - 0.04 : tl.duration;
-    q.start = Math.max(0, q.start - 0.05);
+    const limit = next ? next.start - 0.02 : tl.duration;
     q.end = Math.min(limit, Math.min(q.start + maxDur, Math.max(q.end + 0.3, q.start + minDur)));
     q.lines = wrapLines(q.words.map((x) => x.text).join(' '), maxLine);
   });
   return cues;
+}
+
+/**
+ * Translated lines placed over the spoken ones. The languages do not match word for word, so the time
+ * a line takes to say is shared out by length, with a little extra after a stop.
+ */
+export function translatedClips(clips, lines) {
+  const out = {};
+  for (const [id, c] of Object.entries(clips)) {
+    const ws = String(lines[id] || '').trim().split(/\s+/).filter(Boolean);
+    if (!ws.length || !c.words.length) continue;
+    const a = c.words[0].start, b = c.words[c.words.length - 1].end;
+    const weight = ws.map((w, i) => w.length + 1 + (i < ws.length - 1 && /[.!?؟۔।]$/.test(w) ? 4 : 0));
+    const sum = weight.reduce((x, y) => x + y, 0);
+    let t = a;
+    out[id] = { dur: c.dur, words: ws.map((text, i) => { const d = ((b - a) * weight[i]) / sum, w = { text, start: +t.toFixed(3), end: +(t + d).toFixed(3) }; t += d; return w; }) };
+  }
+  return out;
 }
 
 const two = (n) => String(n).padStart(2, '0');

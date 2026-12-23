@@ -15,7 +15,7 @@ Picking up a project from an earlier session? Run `flexit status` first: it says
 
 The user already has a video and wants it reused (a vertical cut, subtitles, music)? That is not this whole run: use `flexit cutdown`, `flexit captions` or `flexit addmusic` and see `references/reuse.md`.
 
-The user wants reels that teach, argue or explain, or more than one short video? Follow `references/reels.md` instead of the run below: script first, their yes to the words, one file per scene, then render in a batch.
+The user wants reels that teach, argue or explain, or more than one short video? Follow `references/reels.md` instead of the run below: script first, their yes to the words, one file per scene, then render in a batch. It also covers their own recorded voice, captions in Arabic and other languages, testing two openings, planning a month from a list, and recording how reels did.
 
 ## The run at a glance
 

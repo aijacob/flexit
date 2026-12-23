@@ -3,7 +3,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 
-function real(p) { try { return fs.realpathSync(p); } catch { return path.resolve(p); } }
+function real(p) {
+  const abs = path.resolve(p);
+  try { return fs.realpathSync(abs); } catch { const up = path.dirname(abs); return up === abs ? abs : path.join(real(up), path.basename(abs)); }
+}
 
 /** True when `p` (after resolving symlinks) is inside `root`. */
 export function isInside(root, p) {

@@ -3,7 +3,7 @@
    scores in order (CTC forced alignment). Runs on this machine; the audio is never uploaded.
    English only. Anything it cannot place confidently falls back to the estimate in voice.js. */
 import path from 'node:path';
-import { cacheRoot, log, words as splitWords } from '../util.js';
+import { cacheRoot, log, beforeExit, words as splitWords } from '../util.js';
 
 export const ALIGN_MODEL = 'Xenova/wav2vec2-base-960h';
 /** The model's alphabet: blank is <pad> (0), "|" is the gap between words. */
@@ -147,6 +147,7 @@ async function loadEngine() {
     log.info('loading the word-timing model (first run downloads ~95 MB, then it is cached)');
     const model = await tf.AutoModelForCTC.from_pretrained(ALIGN_MODEL, { dtype: 'q8', device: 'cpu' });
     engine = { tf, model };
+    beforeExit(() => model.dispose());
   } catch (e) {
     log.warn(`exact word timing is unavailable (${String(e.message).split('\n')[0].slice(0, 120)}); captions use estimated times`);
     engine = null;

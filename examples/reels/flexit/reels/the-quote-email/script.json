@@ -1,0 +1,19 @@
+{
+  "topic": "The quote email that gets a yes",
+  "goal": "save",
+  "audience": "freelancers and small studios who send their own quotes",
+  "length": 25,
+  "keywords": ["quote email", "client goes quiet"],
+  "hook": { "formula": "you-know-when", "options": ["Same price. One email gets a yes."] },
+  "variants": [
+    { "id": "b", "formula": "not-the-reason", "vo": "Your price is not why the client goes quiet.", "show": "The belief struck out: it is the email" }
+  ],
+  "scenes": [
+    { "id": "hook", "vo": "You send the quote email. Then the client goes quiet.", "show": "The two sentences, one at a time" },
+    { "id": "why", "vo": "Look at it. The price has no reason next to it. And it ends with nothing to do.", "show": "A typical quote email, the view moving to each part as it is named" },
+    { "id": "fix", "vo": "Same price. Now read this one.", "show": "The old email wiped over by the new one" },
+    { "id": "three", "vo": "Say what they get. Say when it starts. Then ask for one easy yes.", "show": "Three checks, ticked as they are said" },
+    { "id": "cut", "vo": "And cut these lines. Hope you are well. Just checking in. And the worst one: let me know.", "show": "A countdown from three to one" },
+    { "id": "end", "vo": "Save this for your next quote.", "show": "Name and the save prompt" }
+  ]
+}

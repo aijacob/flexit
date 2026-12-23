@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { spawnSync } from 'node:child_process';
-import { ffmpeg, ffmpegBuild, hash, mkdirp, exists, log, FlexitError, words as splitWords, cacheRoot } from '../util.js';
+import { ffmpeg, ffmpegBuild, hash, mkdirp, exists, log, FlexitError, beforeExit, mediaInput, words as splitWords, cacheRoot } from '../util.js';
 import { readWav } from './wav.js';
 import { redact } from '../redact.js';
 import { alignWords, alignReady } from './align.js';
@@ -52,6 +52,7 @@ async function kokoroTTS(text, { voice, speed, quality }, out) {
     try { const { env } = await import('@huggingface/transformers'); env.cacheDir = path.join(cacheRoot(), 'models'); } catch { /* default cache */ }
     log.info(`loading Kokoro voice model, ${dtype === 'fp32' ? 'full quality' : 'fast'} (first run downloads ${dtype === 'fp32' ? '~310' : '~90'} MB, then it is cached)`);
     kokoro = kokoroModels[dtype] = await KokoroTTS.from_pretrained(KOKORO_MODEL, { dtype, device: 'cpu' });
+    beforeExit(() => kokoroModels[dtype].model.dispose());
   }
   const v = KOKORO_VOICES.includes(voice) ? voice : 'af_heart';
   const audio = await kokoro.generate(text, { voice: v, speed: speed || 1 });
@@ -206,6 +207,7 @@ function alignFromChars(pairs, alignment, offset) {
 /**
  * Synthesize one line. Returns { file, dur, words:[{text,start,end}] } with times relative to the clip.
  * The clip is resampled to 48 kHz mono, high-passed, gently compressed and trimmed of edge silence.
+ * With provider "recording", opts.file is a person's own reading of the line instead of a generated one.
  */
 export async function speakLine(text, opts, cacheDir) {
   const provider = opts.provider;
@@ -213,7 +215,8 @@ export async function speakLine(text, opts, cacheDir) {
   const spoken = pairs.map((p) => p.spoken).join(' ');
   const voice = opts.voice || (provider === 'kokoro' ? opts.toneVoice : null);
   const exact = opts.timing !== 'estimate';
-  const key = hash('vo5', provider, voice, opts.speed, opts.model, opts.instructions, opts.quality || 'high', exact ? 'exact' : 'estimate', spoken);
+  const recorded = provider === 'recording';
+  const key = recorded ? hash('rec1', fs.readFileSync(opts.file).toString('base64'), exact ? 'exact' : 'estimate', spoken) : hash('vo5', provider, voice, opts.speed, opts.model, opts.instructions, opts.quality || 'high', exact ? 'exact' : 'estimate', spoken);
   const dir = mkdirp(path.join(cacheDir, 'voice'));
   const final = path.join(dir, `${key}.wav`);
   const meta = path.join(dir, `${key}.json`);
@@ -227,6 +230,7 @@ export async function speakLine(text, opts, cacheDir) {
   else if (provider === 'elevenlabs') alignment = await elevenTTS(spoken, { ...opts, voice }, raw);
   else if (provider === 'openai') await openaiTTS(spoken, { ...opts, voice }, raw);
   else if (provider === 'system') await systemTTS(spoken, opts, raw);
+  else if (recorded) { const { args } = await mediaInput(opts.file, 'audio'); await ffmpeg(['-y', ...args, '-map', '0:a:0', '-ac', '1', '-c:a', 'pcm_s16le', raw]); }
   else throw new FlexitError(`Unknown voice provider "${provider}" (${PROVIDERS.join(', ')})`);
   // measure leading silence before trimming so provider alignment can be shifted
   const pre = readWav(raw);
@@ -234,13 +238,25 @@ export async function speakLine(text, opts, cacheDir) {
   await ffmpeg(['-y', '-i', raw, '-af', [
     `atrim=start=${lead.toFixed(3)}`, 'asetpts=PTS-STARTPTS',
     'areverse', 'silenceremove=start_periods=1:start_threshold=-48dB:start_silence=0.05', 'areverse',
+    // a room's hum is taken down on recordings (afftdn)
     // clean, broadcast-style but light: high-quality resample, low cut, tame sibilance, gentle levelling
-    resampleTo48k(ffmpegBuild()), 'highpass=f=70', 'deesser=i=0.35:m=0.5:f=0.5', 'acompressor=threshold=-24dB:ratio=2:attack=10:release=140:makeup=1.6:knee=4',
+    resampleTo48k(ffmpegBuild()), 'highpass=f=70', ...(recorded ? ['afftdn=nr=10:nf=-45'] : []), 'deesser=i=0.35:m=0.5:f=0.5', 'acompressor=threshold=-24dB:ratio=2:attack=10:release=140:makeup=1.6:knee=4',
   ].join(','), '-ar', '48000', '-ac', '1', '-c:a', 'pcm_s16le', tmpFinal]);
-  const clip = readWav(tmpFinal);
+  let clip = readWav(tmpFinal);
   // The provider's own timings if it sends them, else the script aligned to the audio, else an estimate.
   const aligned = !alignment && exact ? await alignWords(pairs, clip.channels[0], clip.rate) : null;
-  const wordsT = alignment ? alignFromChars(pairs, alignment, lead) : aligned || estimateWordTimes(pairs, clip.channels[0], clip.rate);
+  let wordsT = alignment ? alignFromChars(pairs, alignment, lead) : aligned || estimateWordTimes(pairs, clip.channels[0], clip.rate);
+  // breaths and room noise around a recorded line: keep a touch either side of the words themselves
+  if (recorded && aligned) {
+    const a = Math.max(0, aligned[0].start - 0.08), b = Math.min(clip.duration, aligned[aligned.length - 1].end + 0.18);
+    if (a > 0.05 || b < clip.duration - 0.05) {
+      const cut = path.join(dir, `${key}.${tag}.cut.wav`);
+      await ffmpeg(['-y', '-i', tmpFinal, '-af', `atrim=start=${a.toFixed(3)}:end=${b.toFixed(3)},asetpts=PTS-STARTPTS,afade=t=in:d=0.015,areverse,afade=t=in:d=0.04,areverse`, '-ar', '48000', '-ac', '1', '-c:a', 'pcm_s16le', cut]);
+      fs.renameSync(cut, tmpFinal);
+      clip = readWav(tmpFinal);
+      wordsT = aligned.map((w) => ({ ...w, start: +Math.max(0, w.start - a).toFixed(3), end: +Math.min(b - a, w.end - a).toFixed(3) }));
+    }
+  }
   const info = { dur: +clip.duration.toFixed(3), words: wordsT, timing: alignment || aligned ? 'exact' : 'estimate', provider, voice };
   // An estimate made because the timing model was missing is not cached, so the next run tries again.
   if (exact && info.timing === 'estimate' && !alignReady()) { fs.renameSync(tmpFinal, final); try { fs.unlinkSync(raw); } catch { /* fine */ } return { file: final, ...info }; }
@@ -269,17 +285,18 @@ export function spokenRepeats(text, pronounce = {}) {
 /** Voice every scene that has a `vo` line. Returns { [sceneId]: clip }. */
 export async function voiceScenes(tl, cacheDir, pronounce = {}) {
   const v = tl.audio.voice;
-  const provider = await pickProvider(v.provider);
+  const lines = tl.scenes.filter((s) => s.vo), own = lines.filter((s) => s.voFile);
+  const provider = own.length === lines.length && own.length ? 'recording' : await pickProvider(v.provider);
   const opts = { provider, voice: v.voice, speed: v.speed, model: v.model, instructions: v.instructions, toneVoice: v.toneVoice, quality: v.quality, timing: v.timing, pronounce };
   const chosen = v.voice || v.toneVoice;
   if (provider === 'kokoro' && VOICE_GRADES[chosen] && /^[DF]/.test(VOICE_GRADES[chosen])) log.warn(`Kokoro grades "${chosen}" ${VOICE_GRADES[chosen]}; af_heart (A) or af_bella (A-) will sound far better. See \`flexit voices\`.`);
   const out = {};
-  const lines = tl.scenes.filter((s) => s.vo);
-  log.step(`Voiceover: ${lines.length} line${lines.length === 1 ? '' : 's'} with ${provider}${provider === 'kokoro' ? ` (${v.voice || v.toneVoice})` : v.voice ? ` (${v.voice})` : ''}`);
+  log.step(`Voiceover: ${lines.length} line${lines.length === 1 ? '' : 's'} with ${provider === 'recording' ? 'your own recording' : provider}${provider === 'kokoro' ? ` (${v.voice || v.toneVoice})` : v.voice ? ` (${v.voice})` : ''}`);
   for (const s of lines) {
     const rep = spokenRepeats(s.vo, pronounce);
     if (rep.length) log.warn(`scene ${s.id}: the voiceover says "${rep[0]}" twice once pronounced ("${s.vo}"). Reword it.`);
-    out[s.id] = await speakLine(s.vo, opts, cacheDir);
+    out[s.id] = await speakLine(s.vo, s.voFile ? { ...opts, provider: 'recording', voice: null, file: path.resolve(tl.base, s.voFile) } : opts, cacheDir);
+    if (s.voFile && out[s.id].timing !== 'exact' && opts.timing !== 'estimate') log.warn(`${s.id}: could not match the recording to the words; its captions use estimated times. Check it says exactly "${s.vo}"`);
     log.info(`${s.id}: ${out[s.id].dur.toFixed(2)}s  "${s.vo}"`);
   }
   return { clips: out, provider, voice: v.voice || (provider === 'kokoro' ? v.toneVoice : null) };

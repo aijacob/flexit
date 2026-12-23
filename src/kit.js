@@ -167,6 +167,7 @@ export function credits(tl, manifest) {
     if (v.provider === 'kokoro') lines.push(`Voice: Kokoro-82M text-to-speech (Apache-2.0), voice ${v.voice}. AI-generated voice.`);
     if (v.provider === 'elevenlabs') lines.push('Voice: ElevenLabs text-to-speech. AI-generated voice.');
     if (v.provider === 'openai') lines.push('Voice: OpenAI text-to-speech. AI-generated voice (OpenAI requires telling viewers the voice is AI-generated).');
+    if (v.provider === 'recording') lines.push('Voice: recorded by the maker.');
     if (v.provider === 'system') lines.push('Voice: operating system text-to-speech.');
   }
   const stockFiles = new Set();

@@ -3,7 +3,7 @@ import path from 'node:path';
 import QRCode from 'qrcode';
 import { fsUrl, hash, mkdirp, exists, ffmpeg, mediaInput, pkgRoot, readJSON, log } from './util.js';
 import { imageSize, castToLines, ansiToLines } from './media.js';
-import { resolveFonts } from './fonts.js';
+import { resolveFonts, captionFont } from './fonts.js';
 import { FORMATS } from './timeline.js';
 import { redact } from './redact.js';
 import { sanitizeMarkup, nonce as makeNonce } from './safety.js';
@@ -32,6 +32,7 @@ export async function prepare(tl, { workDir, cacheDir }) {
     for (const v of perFormat(s.image)) addImg(v);
     for (const st of s.steps || []) for (const v of perFormat(st.image)) addImg(v);
     if (s.logo) addImg(s.logo);
+    if (s.type === 'reveal') { addImg(s.before); addImg(s.after); }
     if (s.type === 'footage') for (const v of perFormat(s.src)) footageIds.add(typeof v === 'object' ? v.id : v);
     if (s.bg && typeof s.bg === 'object') for (const v of perFormat(s.bg.footage || s.bg.image)) footageIds.add(v);
     if (s.type === 'terminal') term[s.id] = terminalData(s, base);
@@ -54,7 +55,9 @@ export async function prepare(tl, { workDir, cacheDir }) {
   const qrTarget = qrScene && (typeof qrScene.qr === 'string' ? qrScene.qr : tl.brand.url);
   if (qrTarget) qrSvg = await QRCode.toString(/^https?:/.test(qrTarget) ? qrTarget : `https://${qrTarget}`, { type: 'svg', margin: 0, errorCorrectionLevel: 'M', color: { dark: '#0B0B0E', light: '#FFFFFF' } });
 
-  const { css: fontCss, fonts } = await resolveFonts(tl.brand.fonts, { base, cacheDir });
+  const resolved = await resolveFonts(tl.brand.fonts, { base, cacheDir });
+  const capFont = tl.captions.lines ? captionFont(Object.values(tl.captions.lines).join(' '), tl.captions.font, base) : null;
+  const fonts = resolved.fonts, fontCss = capFont ? `${resolved.css}\n${capFont.css}` : resolved.css;
   // The only files the render page may load: declared assets, fonts, and generated footage frames.
   const allow = { files: new Set(), dirs: [] };
   for (const u of Object.values(assets)) { const f = fromFsUrl(u); if (f) allow.files.add(f); }
@@ -64,7 +67,7 @@ export async function prepare(tl, { workDir, cacheDir }) {
     if (fo.kind === 'image') { const f = fromFsUrl(fo.src); if (f) allow.files.add(f); }
     else { const f = fromFsUrl(fo.pattern.replace('%05d.jpg', 'x')); if (f) allow.dirs.push(path.dirname(f)); }
   }
-  return { assets, images, term, footage, html, logoSvg, qrSvg, fontCss, fonts, allow };
+  return { assets, images, term, footage, html, logoSvg, qrSvg, fontCss, fonts, capFont, allow };
 }
 
 function terminalData(s, base) {
@@ -131,7 +134,7 @@ export function pageHtml(tl, prep, extra, fmtName) {
     logoSvg: prep.logoSvg,
     qrSvg: prep.qrSvg,
     cues: extra.cues || [],
-    captions: tl.captions,
+    captions: { ...tl.captions, lines: undefined, ...(prep.capFont ? { translated: true, family: prep.capFont.family, rtl: prep.capFont.rtl } : {}) },
     voWords: extra.voWords || {},
   };
   const json = JSON.stringify(data).replace(/</g, '\\u003c');

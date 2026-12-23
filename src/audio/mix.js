@@ -83,10 +83,10 @@ export async function mixdown({ duration, music, sfx, vo = [], workDir, lufs = -
   writeWav(pre, out, SR);
   // --- two-pass EBU R128 loudness normalisation ---
   const target = `I=${lufs}:TP=-1.5:LRA=11`;
-  const meas = await ffmpeg(['-i', pre, '-af', `loudnorm=${target}:print_format=json`, '-f', 'null', '-']);
+  const meas = await ffmpeg(['-i', pre, '-af', `aformat=channel_layouts=stereo,loudnorm=${target}:print_format=json`, '-f', 'null', '-']);
   const j = JSON.parse(meas.slice(meas.lastIndexOf('{'), meas.lastIndexOf('}') + 1));
   const final = path.join(workDir, 'mix.wav');
-  await ffmpeg(['-y', '-i', pre, '-af', `loudnorm=${target}:measured_I=${j.input_i}:measured_TP=${j.input_tp}:measured_LRA=${j.input_lra}:measured_thresh=${j.input_thresh}:offset=${j.target_offset}:linear=true,aresample=${SR}`, '-ar', String(SR), '-c:a', 'pcm_s16le', final]);
+  await ffmpeg(['-y', '-i', pre, '-af', `aformat=channel_layouts=stereo,loudnorm=${target}:measured_I=${j.input_i}:measured_TP=${j.input_tp}:measured_LRA=${j.input_lra}:measured_thresh=${j.input_thresh}:offset=${j.target_offset}:linear=true,aresample=${SR},aformat=sample_fmts=s16:sample_rates=${SR}:channel_layouts=stereo`, '-ar', String(SR), '-ac', '2', '-c:a', 'pcm_s16le', final]);
   log.info(`mix: input ${(+j.input_i).toFixed(1)} LUFS → target ${lufs} LUFS${hasVo ? `, music ducked ${duckDb} dB under voice` : ''}`);
   try { fs.unlinkSync(pre); } catch { /* keep going */ }
   return { file: final };
