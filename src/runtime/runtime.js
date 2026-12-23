@@ -43,6 +43,15 @@
     if (parent) parent.appendChild(e);
     return e;
   }
+  /** Most design tools export an SVG with a viewBox and no size; without one it would draw at zero. */
+  function sizeSvg(host, maxH, maxW) {
+    const v = host.querySelector('svg'), b = v && v.viewBox && v.viewBox.baseVal;
+    if (!b || !b.width || !b.height) return;
+    const own = v.getAttribute('width');
+    if (own && !/%/.test(own) && parseFloat(own)) return;
+    const h = Math.min(maxH, (maxW * b.height) / b.width);
+    v.style.height = h + 'px'; v.style.width = (h * b.width) / b.height + 'px';
+  }
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
   /** Split text into animatable words. *word* = accent, _word_ = accent2, ==word== = marker. */
@@ -194,7 +203,7 @@
     const pos = wm.position || 'top-right';
     wmark.style[pos.includes('top') ? 'top' : 'bottom'] = (pos.includes('top') ? SAFE.top * 0.6 : (capOn ? H - SAFE.capTop + 1.5 * U : SAFE.bottom * 0.7)) + 'px';
     wmark.style[pos.includes('left') ? 'left' : 'right'] = SAFE.x + 'px';
-    if (D.logoSvg) wmark.innerHTML = D.logoSvg;
+    if (D.logoSvg) { wmark.innerHTML = D.logoSvg; sizeSvg(wmark, 3.6 * U, 24 * U); }
     else if (B.logo) img(D.assets[B.logo] || B.logo, wmark);
     else wmark.textContent = B.name || '';
     if (!D.logoSvg && !B.logo) wmark.classList.add('text');
@@ -977,7 +986,7 @@
     let mark;
     if (logoSrc) {
       mark = el('div', 'logo', box);
-      if (D.logoSvg) mark.innerHTML = D.logoSvg; else img(ctx.asset(logoSrc), mark);
+      if (D.logoSvg) { mark.innerHTML = D.logoSvg; sizeSvg(mark, 14 * U, 50 * U); } else img(ctx.asset(logoSrc), mark);
       if (s.text) { const wm = el('div', 'wordmark', box, s.text); wm.style.fontSize = 7 * U + 'px'; wm.style.marginTop = 2.4 * U + 'px'; mark._wm = wm; }
     } else {
       mark = el('div', 'wordmark', box);

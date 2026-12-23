@@ -239,10 +239,11 @@ export function buildReel(reel, id) {
 /** Changes when anything that affects the picture or sound does. */
 export function reelHash(reel, id) {
   const files = [];
-  const walk = (o) => { if (typeof o === 'string') { const f = path.resolve(reel.dir, o); if (/\.[a-z0-9]{2,5}$/i.test(o) && exists(f) && fs.statSync(f).isFile()) files.push([o, fs.statSync(f).size, Math.round(fs.statSync(f).mtimeMs)]); } else if (o && typeof o === 'object') Object.values(o).forEach(walk); };
+  const walk = (o) => { if (typeof o === 'string') { const f = [reel.dir, reel.root, path.join(reel.root, 'flexit')].map((d) => path.resolve(d, o)).find(exists) || ''; if (/\.[a-z0-9]{2,5}$/i.test(o) && f && fs.statSync(f).isFile()) files.push([o, fs.statSync(f).size, Math.round(fs.statSync(f).mtimeMs)]); } else if (o && typeof o === 'object') Object.values(o).forEach(walk); };
   const { timeline } = assemble(reel, id); walk(timeline.scenes);
   const cover = coverSpec(reel, id); walk(cover);
   const { colors, fonts, logo, voice, pronounce, look, music, captions, url, handle, install, tagline, name } = reel.config;
+  for (const f of [logo, fonts, captions?.font, music?.file]) walk(f);
   return hash(timeline, cover || {}, { colors, fonts, logo, voice, pronounce, look, music, captions, url, handle, install, tagline, name }, files);
 }
 

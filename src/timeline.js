@@ -58,6 +58,25 @@ export function loadConfig(dir) {
   return { file: null, data: {} };
 }
 
+/**
+ * Files named in flexit.config.json, as seen from this timeline. They are written relative to the
+ * project or its flexit/ folder, and a reel's timeline sits two folders deeper than either.
+ */
+export function configFor(config, configFile, base) {
+  if (!configFile) return config;
+  const root = path.dirname(configFile), out = structuredClone(config);
+  const fix = (ref) => {
+    if (typeof ref !== 'string' || !ref || ref.startsWith('<') || path.isAbsolute(ref) || /^[a-z][a-z0-9+.-]*:/i.test(ref) || exists(path.resolve(base, ref))) return ref;
+    const hit = [root, path.join(root, 'flexit')].map((d) => path.resolve(d, ref)).find(exists);
+    return hit ? path.relative(base, hit).split(path.sep).join('/') : ref;
+  };
+  const font = (f) => { if (f && typeof f === 'object') { if (Array.isArray(f.src)) f.src.forEach((x) => { x.src = fix(x.src); }); else if (f.src) f.src = fix(f.src); } };
+  for (const at of [out, out.brand]) if (at && typeof at === 'object') { if (at.logo) at.logo = fix(at.logo); Object.values(at.fonts || {}).forEach(font); }
+  if (out.music?.file) out.music.file = fix(out.music.file);
+  font(out.captions?.font);
+  return out;
+}
+
 /** Load, validate and normalise a timeline. Returns { tl, errors, warnings }. */
 export function loadTimeline(file, overrides = {}) {
   if (!exists(file)) throw new FlexitError(`Timeline not found: ${file}`, 'Run `flexit init` to create one.');
@@ -71,6 +90,7 @@ export function loadTimeline(file, overrides = {}) {
 
 export function normalise(raw, { base, config = {}, configFile = null, brief = null, formats, voice, music, captions, draft } = {}) {
   const errors = [], warnings = [];
+  config = configFor(config, configFile, base);
   const tl = structuredClone(raw);
   tl.base = base;
   tl.configFile = configFile;

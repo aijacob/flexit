@@ -43,7 +43,7 @@ export function lintLanguage(reel, lang) {
     if (l.says !== s.vo) { add('error', s.id, 'the spoken line changed after this was translated', `run \`flexit reel captions ${reel.name} --lang ${lang}\``); continue; }
     if (text === s.vo && !lang.startsWith('en')) add('error', s.id, 'still in the original language');
     const script = scriptOf(text), want = EXPECT[lang.split('-')[0]];
-    if (!script) add('error', s.id, 'uses letters FlexIt has no caption font for', 'set captions "font" in flexit.config.json to a font file');
+    if (!script && reel.config.captions?.font) { /* their own font covers it */ } else if (!script) add('error', s.id, 'uses letters FlexIt has no caption font for', 'set captions "font" in flexit.config.json to a font file');
     else if (want && script !== want) add('error', s.id, `is not written in ${languageName(lang)}`);
     if (text.length > String(s.vo).length * 1.6 + 12) add('warn', s.id, `is much longer than what is said (${text.length} characters for ${s.vo.length})`, 'shorten it, or it will flash by');
   }

@@ -175,6 +175,18 @@ test('own voice: a changed line asks for a new reading before anything renders',
   assert.match(e, /not found|outside/);
 });
 
+test('a logo, font or music file in the project config works from inside a reel', () => {
+  const root = path.join(tmp, 'brand'), base = path.join(root, 'flexit', 'reels', 'a'), configFile = path.join(root, 'flexit.config.json');
+  for (const f of ['flexit/brand/logo.svg', 'assets/face.ttf', 'flexit/song.mp3']) write(path.join(root, f), 'x');
+  fs.mkdirSync(base, { recursive: true });
+  const config = { name: 'Old Port', logo: 'brand/logo.svg', fonts: { display: { family: 'Face', src: 'assets/face.ttf' } }, music: { file: 'flexit/song.mp3' }, captions: { font: { family: 'Face', src: 'assets/face.ttf' } } };
+  const { tl, errors } = normalise({ scenes: [{ type: 'title', text: 'x' }] }, { base, config, configFile });
+  assert.deepEqual(errors, []);
+  assert.equal(tl.brand.logo, '../../brand/logo.svg');
+  assert.equal(config.logo, 'brand/logo.svg', 'the config itself is not touched');
+  assert.ok(normalise({ scenes: [{ type: 'title', text: 'x' }] }, { base, config: { logo: '../../../etc/hosts' }, configFile }).errors.length, 'still nothing from outside the project');
+});
+
 test('new scenes say what they need', () => {
   const errs = (s) => normalise({ scenes: [{ id: 'a', beats: 4, ...s }] }, { base: proj }).errors;
   write(path.join(proj, 'x.png'), 'x');

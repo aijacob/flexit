@@ -157,8 +157,8 @@ export async function main(argv) {
   const a = parse(argv);
   if (a.quiet) setQuiet(true);
   const cmd = a._[0];
+  if (cmd === 'version' || a.version) { console.log(readJSON(path.join(pkgRoot(), 'package.json')).version); return 0; }
   if (!cmd || a.help || cmd === 'help') { console.log(HELP); return 0; }
-  if (cmd === '--version' || cmd === 'version' || a.version) { console.log(readJSON(path.join(pkgRoot(), 'package.json')).version); return 0; }
   const common = { formats: a.formats, voice: a.voice === false ? false : undefined, music: a.music === false ? false : undefined, captions: a.captions === false ? false : undefined, draft: !!a.draft, out: a.out, autofit: a.autofit };
 
   switch (cmd) {
