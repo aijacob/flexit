@@ -1,0 +1,85 @@
+{
+  "generator": "flexit",
+  "version": 1,
+  "title": "Old Port",
+  "duration": 22.1186,
+  "fps": 30,
+  "bpm": 118,
+  "key": "C major",
+  "voice": {
+    "provider": "kokoro",
+    "voice": "af_heart"
+  },
+  "music": {
+    "generated": true,
+    "mood": "corporate"
+  },
+  "scenes": [
+    {
+      "id": "hook",
+      "type": "slam",
+      "start": 0,
+      "dur": 3.0508,
+      "vo": "You send the quote email. Then the client goes quiet.",
+      "chapter": null,
+      "title": null
+    },
+    {
+      "id": "why",
+      "type": "spotlight",
+      "start": 3.0508,
+      "dur": 4.5763,
+      "vo": "Look at it. The price has no reason next to it. And it ends with nothing to do.",
+      "chapter": null,
+      "title": null
+    },
+    {
+      "id": "fix",
+      "type": "reveal",
+      "start": 7.6271,
+      "dur": 3.0508,
+      "vo": "Same price. Now read this one.",
+      "chapter": null,
+      "title": null
+    },
+    {
+      "id": "three",
+      "type": "checklist",
+      "start": 10.6779,
+      "dur": 4.0678,
+      "vo": "Say what they get. Say when it starts. Then ask for one easy yes.",
+      "chapter": null,
+      "title": null
+    },
+    {
+      "id": "cut",
+      "type": "rank",
+      "start": 14.7457,
+      "dur": 4.8305,
+      "vo": "And cut these lines. Hope you are well. Just checking in. And the worst one: let me know.",
+      "chapter": null,
+      "title": "Lines to cut"
+    },
+    {
+      "id": "end",
+      "type": "outro",
+      "start": 19.5762,
+      "dur": 2.5424,
+      "vo": "Save this for your next quote.",
+      "chapter": null,
+      "title": "Old Port"
+    }
+  ],
+  "outputs": {
+    "vertical": {
+      "video": "the-quote-email-vertical.mp4",
+      "poster": "poster-vertical.jpg"
+    }
+  },
+  "captions": {
+    "srt": "captions.srt",
+    "vtt": "captions.vtt",
+    "cues": 12
+  },
+  "readme": null
+}

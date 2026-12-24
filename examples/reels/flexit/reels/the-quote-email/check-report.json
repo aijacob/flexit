@@ -1,0 +1,20 @@
+{
+  "errors": 0,
+  "warnings": 0,
+  "loudness": {
+    "I": -14,
+    "TP": -1.9
+  },
+  "duration": 22.1186,
+  "formats": [
+    "vertical"
+  ],
+  "issues": [
+    {
+      "level": "info",
+      "code": "size",
+      "msg": "vertical is 24.1 MB; Discord free accounts cap uploads at 10 MB",
+      "format": "vertical"
+    }
+  ]
+}
