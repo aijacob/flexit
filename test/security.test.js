@@ -35,6 +35,14 @@ test('timeline files must stay inside the project', () => {
   }
   assert.equal(isInside(proj, path.join(proj, 'a/../b')), true);
   assert.equal(isInside(proj, path.join(proj, '../x')), false);
+  if (process.platform !== 'win32') {
+    // a Mac's temp folder is itself behind a symlink, so a file that does not exist yet must resolve the same way
+    const alias = path.join(tmp, 'alias');
+    fs.symlinkSync(proj, alias);
+    assert.equal(isInside(alias, path.join(alias, 'new/file.png')), true);
+    fs.symlinkSync(tmp, path.join(proj, 'escape'));
+    assert.equal(isInside(proj, path.join(proj, 'escape/new.png')), false, 'a new file behind a symlink out of the project is rejected');
+  }
 });
 
 test('timeline size limits', () => {
