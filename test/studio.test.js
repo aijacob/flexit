@@ -196,6 +196,9 @@ test('a model file locked by a scan is tried again; other failures are not', asy
   await assert.rejects(loadModel(async () => { n++; throw new Error('404 not found'); }, { wait: 1 }), /404/);
   assert.equal(n, 1);
   await assert.rejects(loadModel(async () => { throw new Error('EBUSY'); }, { wait: 1, tries: 2 }), /EBUSY/);
+  n = 0;
+  await assert.rejects(loadModel(async () => { n++; throw new Error('EACCES'); }, { wait: 1, maxWait: 1 }), /EACCES/);
+  assert.equal(n, 10, 'by default it keeps trying for longer than one antivirus scan');
 });
 
 test('new scenes say what they need', () => {
