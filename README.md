@@ -226,7 +226,7 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
-      - uses: aijacob/flexit@v1
+      - uses: aijacob/flexit@v0.3.1
         with:
           timeline: flexit/timeline.json
           attach-to-release: true
