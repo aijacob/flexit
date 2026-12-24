@@ -161,13 +161,14 @@ export async function probe(file, { safe = false } = {}) {
 /**
  * Load a speech model, trying again when the file is briefly in use by something else, such as a
  * second FlexIt or a virus scan. Windows refuses to open a file that is still open for writing.
+ * The waits grow to `maxWait` and add up to about a minute before giving up.
  */
-export async function loadModel(load, { tries = 6, wait = 1500 } = {}) {
+export async function loadModel(load, { tries = 10, wait = 1500, maxWait = 10000 } = {}) {
   for (let i = 1; ; i++) {
     try { return await load(); } catch (e) {
       if (i >= tries || !/system error number (5|13|32|33)\b|EACCES|EBUSY|EPERM|being used by another process/i.test(String(e?.message || e))) throw e;
-      if (i === 1) log.info('the model file is in use by something else; trying again');
-      await new Promise((r) => setTimeout(r, wait * i));
+      if (i === 1) log.info('the model file is in use by something else; trying again for up to a minute');
+      await new Promise((r) => setTimeout(r, Math.min(wait * i, maxWait)));
     }
   }
 }
