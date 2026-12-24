@@ -159,14 +159,14 @@ export async function probe(file, { safe = false } = {}) {
 }
 
 /**
- * Load a speech model, trying again when the file is briefly locked. On Windows the antivirus holds a
- * file it has never seen while it scans it, so the first load right after a download can be refused.
+ * Load a speech model, trying again when the file is briefly in use by something else, such as a
+ * second FlexIt or a virus scan. Windows refuses to open a file that is still open for writing.
  */
 export async function loadModel(load, { tries = 6, wait = 1500 } = {}) {
   for (let i = 1; ; i++) {
     try { return await load(); } catch (e) {
       if (i >= tries || !/system error number (5|13|32|33)\b|EACCES|EBUSY|EPERM|being used by another process/i.test(String(e?.message || e))) throw e;
-      if (i === 1) log.info('the model file is locked, probably by an antivirus scan; trying again');
+      if (i === 1) log.info('the model file is in use by something else; trying again');
       await new Promise((r) => setTimeout(r, wait * i));
     }
   }
