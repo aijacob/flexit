@@ -7,7 +7,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { loadModel, FlexitError, mediaInput, requireFfmpeg, log, cacheRoot } from './util.js';
+import { loadModel, FlexitError, mediaInput, requireFfmpeg, log } from './util.js';
+import { fetchModel, modelsDir } from './models.js';
 import { FORMATS } from './timeline.js';
 import { renderMusic, MOODS } from './audio/music.js';
 import { mixdown } from './audio/mix.js';
@@ -89,8 +90,9 @@ export async function transcribe(video, { model = 'onnx-community/whisper-base_t
   const audio = new Float32Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length - (buf.length % 4)));
   let tf;
   try { tf = await import('@huggingface/transformers'); } catch { throw new FlexitError('Transcription needs the local voice engine', 'Install it with `npm install kokoro-js` (it brings the speech models along).'); }
-  tf.env.cacheDir = path.join(cacheRoot(), 'models');
+  tf.env.cacheDir = modelsDir();
   log.info(`transcribing ${(audio.length / 16000).toFixed(0)}s on this machine (${model.split('/').pop()})`);
+  await fetchModel(model, ['onnx/encoder_model_quantized.onnx', 'onnx/decoder_model_merged_quantized.onnx'], { host: tf.env.remoteHost });
   const asr = await loadModel(() => tf.pipeline('automatic-speech-recognition', model, { dtype: 'q8' }));
   let res;
   try { res = await asr(audio, { return_timestamps: 'word', chunk_length_s: 30, stride_length_s: 5, language }); } finally { await asr.dispose(); }

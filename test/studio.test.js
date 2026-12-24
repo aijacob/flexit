@@ -188,7 +188,7 @@ test('a logo, font or music file in the project config works from inside a reel'
   assert.ok(normalise({ scenes: [{ type: 'title', text: 'x' }] }, { base, config: { logo: '../../../etc/hosts' }, configFile }).errors.length, 'still nothing from outside the project');
 });
 
-test('a model file locked by a scan is tried again; other failures are not', async () => {
+test('a model file in use is tried again; other failures are not', async () => {
   let n = 0;
   assert.equal(await loadModel(async () => { if (++n < 3) throw new Error('Load model from x.onnx failed:system error number 13'); return 'ok'; }, { wait: 1 }), 'ok');
   assert.equal(n, 3);
@@ -196,6 +196,9 @@ test('a model file locked by a scan is tried again; other failures are not', asy
   await assert.rejects(loadModel(async () => { n++; throw new Error('404 not found'); }, { wait: 1 }), /404/);
   assert.equal(n, 1);
   await assert.rejects(loadModel(async () => { throw new Error('EBUSY'); }, { wait: 1, tries: 2 }), /EBUSY/);
+  n = 0;
+  await assert.rejects(loadModel(async () => { n++; throw new Error('EACCES'); }, { wait: 1, maxWait: 1 }), /EACCES/);
+  assert.equal(n, 10, 'by default it keeps trying for about a minute');
 });
 
 test('new scenes say what they need', () => {

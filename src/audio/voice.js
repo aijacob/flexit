@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { spawnSync } from 'node:child_process';
-import { ffmpeg, ffmpegBuild, hash, mkdirp, exists, log, FlexitError, beforeExit, loadModel, mediaInput, words as splitWords, cacheRoot } from '../util.js';
+import { ffmpeg, ffmpegBuild, hash, mkdirp, exists, log, FlexitError, beforeExit, loadModel, mediaInput, words as splitWords } from '../util.js';
+import { fetchModel, modelsDir } from '../models.js';
 import { readWav } from './wav.js';
 import { redact } from '../redact.js';
 import { alignWords, alignReady } from './align.js';
@@ -49,8 +50,10 @@ async function kokoroTTS(text, { voice, speed, quality }, out) {
   let kokoro = kokoroModels[dtype];
   if (!kokoro) {
     const { KokoroTTS } = await import('kokoro-js');
-    try { const { env } = await import('@huggingface/transformers'); env.cacheDir = path.join(cacheRoot(), 'models'); } catch { /* default cache */ }
+    let env;
+    try { ({ env } = await import('@huggingface/transformers')); env.cacheDir = modelsDir(); } catch { /* default cache */ }
     log.info(`loading Kokoro voice model, ${dtype === 'fp32' ? 'full quality' : 'fast'} (first run downloads ${dtype === 'fp32' ? '~310' : '~90'} MB, then it is cached)`);
+    if (env) await fetchModel(KOKORO_MODEL, [`onnx/model${dtype === 'q8' ? '_quantized' : ''}.onnx`], { host: env.remoteHost });
     kokoro = kokoroModels[dtype] = await loadModel(() => KokoroTTS.from_pretrained(KOKORO_MODEL, { dtype, device: 'cpu' }));
     beforeExit(() => kokoroModels[dtype].model.dispose());
   }
