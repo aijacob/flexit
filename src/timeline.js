@@ -1,6 +1,7 @@
 import path from 'node:path';
 import fs from 'node:fs';
 import { readJSON, FlexitError, words, exists, MEDIA_EXT } from './util.js';
+import { scriptOf } from './fonts.js';
 import { isInside, projectRoot, LIMITS } from './safety.js';
 import { stockStatus } from './stock.js';
 
@@ -23,7 +24,7 @@ export const STYLES = {
 };
 export const CAPTION_STYLES = { box: 'Spoken word in a solid accent box (CapCut style)', karaoke: 'Words light up as they are said', single: 'One big word at a time', pop: 'Dark pill, spoken word in accent', clean: 'Plain white with shadow', loud: 'Heavy uppercase with outline' };
 
-export const SCENE_TYPES = ['title', 'terminal', 'screen', 'flow', 'features', 'stat', 'chart', 'code', 'footage', 'quote', 'slam', 'strike', 'compare', 'path', 'chat', 'outro', 'html'];
+export const SCENE_TYPES = ['title', 'terminal', 'screen', 'flow', 'features', 'stat', 'chart', 'code', 'footage', 'quote', 'slam', 'strike', 'compare', 'path', 'chat', 'reveal', 'spotlight', 'checklist', 'rank', 'outro', 'html'];
 export const TRANSITIONS = ['cut', 'fade', 'push', 'wipe', 'zoom', 'flash', 'rise', 'glitch', 'rgb-split', 'zoom-blur', 'light-leak', 'clock-wipe', 'pixelate', 'checkerboard', 'flip'];
 
 /** Tone presets: defaults for look, motion, music and captions. Freeform tone text still flows to the agent. */
@@ -57,6 +58,25 @@ export function loadConfig(dir) {
   return { file: null, data: {} };
 }
 
+/**
+ * Files named in flexit.config.json, as seen from this timeline. They are written relative to the
+ * project or its flexit/ folder, and a reel's timeline sits two folders deeper than either.
+ */
+export function configFor(config, configFile, base) {
+  if (!configFile) return config;
+  const root = path.dirname(configFile), out = structuredClone(config);
+  const fix = (ref) => {
+    if (typeof ref !== 'string' || !ref || ref.startsWith('<') || path.isAbsolute(ref) || /^[a-z][a-z0-9+.-]*:/i.test(ref) || exists(path.resolve(base, ref))) return ref;
+    const hit = [root, path.join(root, 'flexit')].map((d) => path.resolve(d, ref)).find(exists);
+    return hit ? path.relative(base, hit).split(path.sep).join('/') : ref;
+  };
+  const font = (f) => { if (f && typeof f === 'object') { if (Array.isArray(f.src)) f.src.forEach((x) => { x.src = fix(x.src); }); else if (f.src) f.src = fix(f.src); } };
+  for (const at of [out, out.brand]) if (at && typeof at === 'object') { if (at.logo) at.logo = fix(at.logo); Object.values(at.fonts || {}).forEach(font); }
+  if (out.music?.file) out.music.file = fix(out.music.file);
+  font(out.captions?.font);
+  return out;
+}
+
 /** Load, validate and normalise a timeline. Returns { tl, errors, warnings }. */
 export function loadTimeline(file, overrides = {}) {
   if (!exists(file)) throw new FlexitError(`Timeline not found: ${file}`, 'Run `flexit init` to create one.');
@@ -70,6 +90,7 @@ export function loadTimeline(file, overrides = {}) {
 
 export function normalise(raw, { base, config = {}, configFile = null, brief = null, formats, voice, music, captions, draft } = {}) {
   const errors = [], warnings = [];
+  config = configFor(config, configFile, base);
   const tl = structuredClone(raw);
   tl.base = base;
   tl.configFile = configFile;
@@ -160,9 +181,12 @@ export function normalise(raw, { base, config = {}, configFile = null, brief = n
   tl.captions = {
     enabled: captions ?? (tl.captions?.enabled ?? config.captions?.enabled ?? true),
     burn: tl.captions?.burn ?? config.captions?.burn ?? true,
+    ...(tl.captions?.lines ? { lang: tl.captions.lang, lines: tl.captions.lines, font: tl.captions.font || config.captions?.font || null } : {}),
     style: tl.captions?.style || config.captions?.style || (styleName !== 'studio' ? style.caption : tone.caption),
   };
   if (!CAPTION_STYLES[tl.captions.style]) errors.push(`unknown subtitle style "${tl.captions.style}" (${Object.keys(CAPTION_STYLES).join(', ')})`);
+  if (tl.captions.lines) errors.push(...lineErrors(tl.captions, tl.scenes || []));
+  if (tl.captions.font && typeof tl.captions.font === 'object') checkFile('caption font', tl.captions.font.src);
   const styleLook = styleName !== 'studio' ? { bg: style.bg, grain: style.grain, ...(style.transition ? { transition: style.transition } : {}) } : {};
   tl.look = { bg: tone.bg, grain: tone.grain, transition: tone.transition, ...styleLook, ...(config.look || {}), ...(tl.look || {}), style: styleName, flip: !!style.flip, scanlines: !!style.scanlines };
 
@@ -200,6 +224,8 @@ export function normalise(raw, { base, config = {}, configFile = null, brief = n
       if (s.kind && !['line', 'bar'].includes(s.kind)) errors.push(`scene ${s.id}: chart kind must be "line" or "bar"`);
     }
     errors.push(...reelSceneErrors(s));
+    if (s.voFile != null && !MEDIA_EXT.audio.test(s.voFile)) errors.push(`scene ${s.id}: voFile must be an audio file (mp3, wav, m4a, aac, ogg, opus or flac)`);
+    if (s.voFile && !s.vo) errors.push(`scene ${s.id}: voFile needs "vo", the words it says`);
     if (s.cursor != null && (!Array.isArray(s.cursor) || s.cursor.length > 20 || s.cursor.some((c) => !(c.x >= 0 && c.x <= 1 && c.y >= 0 && c.y <= 1)))) errors.push(`scene ${s.id}: cursor is a list of up to 20 points with x and y between 0 and 1`);
     if (s.label != null && !(typeof s.label === 'string' || (s.label && typeof s.label.name === 'string'))) errors.push(`scene ${s.id}: label is text, or {name, role}`);
     if (s.vo && words(s.vo).length > 40) warnings.push(`scene ${s.id}: voiceover line is ${words(s.vo).length} words; keep lines short (under 25 words)`);
@@ -250,6 +276,19 @@ export function resolveTiming(tl, voDur = {}) {
 }
 
 /** Fields the explainer scenes need (slam, strike, compare, path, chat). */
+/** Translated captions must cover scenes that exist, in a script FlexIt has letters for. */
+function lineErrors({ lines, lang, font }, scenes) {
+  const e = [], ids = new Set(scenes.map((s) => s.id));
+  if (typeof lines !== 'object' || Array.isArray(lines)) return ['captions "lines" is an object: scene id to translated line'];
+  if (!/^[a-z]{2,3}(-[a-z0-9]{2,8})?$/i.test(lang || '')) e.push('captions "lines" needs "lang", a language code such as ar, hi or es');
+  for (const [id, text] of Object.entries(lines)) {
+    if (!ids.has(id)) e.push(`captions line "${id}" matches no scene`);
+    if (typeof text !== 'string' || text.length > 600) e.push(`captions line "${id}" must be text under 600 characters`);
+  }
+  if (!font && !scriptOf(Object.values(lines).join(' '))) e.push(`captions in "${lang}" use letters FlexIt has no font for; give one with captions "font": { "family": "...", "src": "fonts/file.ttf" }`);
+  return e;
+}
+
 function reelSceneErrors(s) {
   const e = [], bad = (m) => e.push(`scene ${s.id}: ${m}`);
   const text = (v) => typeof v === 'string' && v.trim().length > 0;
@@ -260,6 +299,14 @@ function reelSceneErrors(s) {
     if (!v || !text(v.title) || !Array.isArray(v.items || []) || (v.items || []).length > 4 || !(v.items || []).every(text)) bad(`compare needs "${k}": { "title", "items" } with up to 4 short items`);
   }
   if (s.type === 'path' && !(Array.isArray(s.items) && s.items.length >= 2 && s.items.length <= 5 && s.items.every((it) => it && text(it.label)))) bad('path needs 2 to 5 "items", each with a "label"');
+  if (s.type === 'reveal' && !(text(s.before) && text(s.after))) bad('reveal needs "before" and "after" images');
+  if (s.type === 'spotlight') {
+    if (!s.image) bad('spotlight needs "image"');
+    const unit = (v) => typeof v === 'number' && v >= 0 && v <= 1;
+    if (!(Array.isArray(s.points) && s.points.length && s.points.length <= 5 && s.points.every((p) => p && text(p.label) && [p.x, p.y, p.w, p.h].every(unit) && p.w > 0.02 && p.h > 0.01 && p.x + p.w <= 1.001 && p.y + p.h <= 1.001))) bad('spotlight needs 1 to 5 "points": { "x", "y", "w", "h", "label" }, positions as fractions of the picture from 0 to 1');
+  }
+  if (s.type === 'checklist' && !(Array.isArray(s.items) && s.items.length >= 2 && s.items.length <= 6 && s.items.every((it) => text(it) || (it && text(it.label))))) bad('checklist needs 2 to 6 "items", each text or { "label", "say" }');
+  if (s.type === 'rank' && !(Array.isArray(s.items) && s.items.length >= 2 && s.items.length <= 5 && s.items.every((it) => it && text(it.label)))) bad('rank needs 2 to 5 "items", each with a "label", in the order they are said');
   if (s.type === 'chat' && !(Array.isArray(s.messages) && s.messages.length && s.messages.length <= 6 && s.messages.every((m) => m && text(m.text) && [undefined, 'me', 'them'].includes(m.from)))) bad('chat needs 1 to 6 "messages": { "from": "me" | "them", "text" }');
   return e;
 }
@@ -310,7 +357,7 @@ export function fileRefs(s) {
     if (typeof v === 'string') { if (/\.[a-z0-9]{2,5}$/i.test(v) || v.includes('/')) out.push([label, v]); return; }
     if (typeof v === 'object' && !Array.isArray(v)) { if (v.id) add(label, v.id); for (const k of ['landscape', 'vertical', 'square', 'portrait']) add(`${label} (${k})`, v[k]); }
   };
-  add('', s.image); add('', s.src); add('', s.logo); add('', s.cast);
+  add('', s.image); add('', s.src); add('', s.logo); add('', s.cast); add(' voice', s.voFile); add(' before', s.before); add(' after', s.after);
   if (typeof s.html === 'string' && /\.html?$/i.test(s.html)) add('', s.html);
   if (typeof s.css === 'string' && /\.css$/i.test(s.css)) add('', s.css);
   if (s.bg && typeof s.bg === 'object') { add(' background', s.bg.footage); add(' background', s.bg.image); }

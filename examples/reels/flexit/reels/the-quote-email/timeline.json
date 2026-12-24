@@ -1,0 +1,115 @@
+{
+  "$comment": "Built by `flexit reel`. Edit script.json and scenes/*.json instead.",
+  "title": "The quote email that gets a yes",
+  "tone": "default",
+  "pacing": "tight",
+  "formats": [
+    "vertical"
+  ],
+  "look": {
+    "transition": "cut",
+    "style": "studio"
+  },
+  "audio": {
+    "voice": {
+      "enabled": true
+    },
+    "music": {
+      "seed": 13267,
+      "mood": "corporate"
+    }
+  },
+  "captions": {
+    "style": "box"
+  },
+  "poster": {
+    "scene": "hook"
+  },
+  "scenes": [
+    {
+      "type": "slam",
+      "parts": [
+        "You send",
+        "the quote email.",
+        "Then the client",
+        "goes *quiet.*"
+      ],
+      "id": "hook",
+      "vo": "You send the quote email. Then the client goes quiet."
+    },
+    {
+      "type": "spotlight",
+      "image": "shots/before.png",
+      "points": [
+        {
+          "x": 0.055,
+          "y": 0.346,
+          "w": 0.42,
+          "h": 0.046,
+          "label": "No reason beside the price",
+          "say": "The price"
+        },
+        {
+          "x": 0.055,
+          "y": 0.58,
+          "w": 0.22,
+          "h": 0.046,
+          "label": "Nothing to do next",
+          "say": "ends"
+        }
+      ],
+      "id": "why",
+      "vo": "Look at it. The price has no reason next to it. And it ends with nothing to do."
+    },
+    {
+      "type": "reveal",
+      "before": "shots/before.png",
+      "after": "shots/after.png",
+      "beforeLabel": "Goes quiet",
+      "afterLabel": "Gets a yes",
+      "say": "Now",
+      "fit": "cover",
+      "position": "50% 0%",
+      "id": "fix",
+      "vo": "Same price. Now read this one."
+    },
+    {
+      "type": "checklist",
+      "items": [
+        "What they get",
+        "When it starts",
+        {
+          "label": "One easy yes",
+          "say": "one easy yes"
+        }
+      ],
+      "id": "three",
+      "vo": "Say what they get. Say when it starts. Then ask for one easy yes."
+    },
+    {
+      "type": "rank",
+      "title": "Lines to cut",
+      "items": [
+        {
+          "label": "Hope you are well"
+        },
+        {
+          "label": "Just checking in"
+        },
+        {
+          "label": "Let me know"
+        }
+      ],
+      "id": "cut",
+      "vo": "And cut these lines. Hope you are well. Just checking in. And the worst one: let me know."
+    },
+    {
+      "type": "outro",
+      "text": "Old Port",
+      "cta": "Save this",
+      "handle": "@oldport",
+      "id": "end",
+      "vo": "Save this for your next quote."
+    }
+  ]
+}

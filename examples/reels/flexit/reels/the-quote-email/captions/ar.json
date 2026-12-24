@@ -1,0 +1,35 @@
+{
+  "language": "ar",
+  "lines": [
+    {
+      "id": "hook",
+      "says": "You send the quote email. Then the client goes quiet.",
+      "text": "ترسل عرض السعر بالبريد. ثم يختفي العميل."
+    },
+    {
+      "id": "why",
+      "says": "Look at it. The price has no reason next to it. And it ends with nothing to do.",
+      "text": "انظر إليه. السعر بلا سبب بجانبه. وينتهي دون أي خطوة تالية."
+    },
+    {
+      "id": "fix",
+      "says": "Same price. Now read this one.",
+      "text": "السعر نفسه. والآن اقرأ هذه."
+    },
+    {
+      "id": "three",
+      "says": "Say what they get. Say when it starts. Then ask for one easy yes.",
+      "text": "قل ماذا سيحصل عليه. وقل متى تبدأ. ثم اطلب موافقة سهلة واحدة."
+    },
+    {
+      "id": "cut",
+      "says": "And cut these lines. Hope you are well. Just checking in. And the worst one: let me know.",
+      "text": "واحذف هذه الجمل: أتمنى أن تكون بخير. أتابع معك فقط. والأسوأ: أخبرني."
+    },
+    {
+      "id": "end",
+      "says": "Save this for your next quote.",
+      "text": "احفظ هذا لعرضك القادم."
+    }
+  ]
+}

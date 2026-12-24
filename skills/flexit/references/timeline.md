@@ -49,6 +49,8 @@ Brand (colors, fonts, logo, url, install, handle, pronounce) lives in `flexit.co
 
 `pacing`: `normal` (default) lets scenes breathe; `tight` follows the voice with no dead air and cuts on the half beat, for reels.
 
+`voFile` on a scene uses a person's own recording of its `vo` line instead of a generated voice; it is cleaned, trimmed and lined up with the words. `captions.lang` with `captions.lines` (`{ "scene id": "translated line" }`) shows the captions in another language while the voice stays as it is.
+
 `audio.voice.timing`: `exact` (default) lines the script up with the audio on this machine so captions and cards land on the word (English); `estimate` skips that model.
 
 ## Common scene fields
@@ -132,6 +134,35 @@ Two sides, the first dimming as the second lands. Stacked on tall formats.
 ### path
 2 to 5 connected steps; the line runs to each one as it is said.
 `items`: `[{ label, detail, say }]`, `title`.
+
+### reveal
+Two states of one thing: the first picture, wiped over by the second on the word in `say`.
+```json
+{ "type": "reveal", "before": "shots/old.png", "after": "shots/new.png", "beforeLabel": "Goes quiet", "afterLabel": "Gets a yes", "say": "now", "position": "50% 0%" }
+```
+Use two real pictures of the same shape. `fit` is `cover` or `contain`; `heading` is optional; an empty label (`""`) hides it. Never stage a "before" or present a mock-up as a client's result.
+
+### spotlight
+One picture looked at part by part. The view moves to each point as it is named and the rest dims.
+```json
+{ "type": "spotlight", "image": "shots/email.png", "points": [
+  { "x": 0.05, "y": 0.35, "w": 0.42, "h": 0.05, "label": "No reason beside the price", "say": "price" },
+  { "x": 0.05, "y": 0.58, "w": 0.22, "h": 0.05, "label": "Nothing to do next", "say": "ends" } ] }
+```
+Positions are fractions of the picture (0 to 1), up to 5 points. Read them off the image, then check the still. `zoom` caps how close it goes (3.2).
+
+### checklist
+2 to 6 lines, all visible from the start, each ticked as it is said. `"no": true` crosses it instead.
+```json
+{ "type": "checklist", "title": "Before you send", "items": ["What they get", { "label": "Three pages of terms", "no": true }, { "label": "One easy yes", "say": "yes" }] }
+```
+
+### rank
+A countdown. List the items in the order they are said: the last one takes first place. `"up": true` counts 1, 2, 3 instead.
+```json
+{ "type": "rank", "title": "Lines to cut", "items": [{ "label": "Hope you are well" }, { "label": "Just checking in" }, { "label": "Let me know", "detail": "Know what?" }] }
+```
+2 to 5 items. If the order comes from data, say where in `detail` or the voiceover.
 
 ### chat
 A message thread with typing dots. For illustration only: never present invented messages as a real person's.

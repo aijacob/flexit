@@ -81,13 +81,13 @@ export async function mixdown({ duration, music, sfx, vo = [], workDir, lufs = -
   }
   const pre = path.join(workDir, 'mix-pre.wav');
   writeWav(pre, out, SR);
-  // --- two-pass EBU R128 loudness normalisation ---
+  // --- two-pass EBU R128 loudness normalisation, then a limiter that only catches the odd peak AAC would push over ---
   const target = `I=${lufs}:TP=-1.5:LRA=11`;
-  const meas = await ffmpeg(['-i', pre, '-af', `loudnorm=${target}:print_format=json`, '-f', 'null', '-']);
+  const meas = await ffmpeg(['-i', pre, '-af', `aformat=channel_layouts=stereo,loudnorm=${target}:print_format=json`, '-f', 'null', '-']);
   const j = JSON.parse(meas.slice(meas.lastIndexOf('{'), meas.lastIndexOf('}') + 1));
   const final = path.join(workDir, 'mix.wav');
-  // '-ac 2' is needed: ffmpeg 6.0, the build npm installs on a Mac, stops here when the layout is not stated.
-  await ffmpeg(['-y', '-i', pre, '-af', `loudnorm=${target}:measured_I=${j.input_i}:measured_TP=${j.input_tp}:measured_LRA=${j.input_lra}:measured_thresh=${j.input_thresh}:offset=${j.target_offset}:linear=true,aresample=${SR}`, '-ar', String(SR), '-ac', '2', '-c:a', 'pcm_s16le', final]);
+  // the layout is stated because ffmpeg 6.0, the build npm installs on a Mac, stops here without it
+  await ffmpeg(['-y', '-i', pre, '-af', `aformat=channel_layouts=stereo,loudnorm=${target}:measured_I=${j.input_i}:measured_TP=${j.input_tp}:measured_LRA=${j.input_lra}:measured_thresh=${j.input_thresh}:offset=${j.target_offset}:linear=true,alimiter=limit=0.8:attack=5:release=50:level=false,aresample=${SR},aformat=sample_fmts=s16:sample_rates=${SR}:channel_layouts=stereo`, '-ar', String(SR), '-ac', '2', '-c:a', 'pcm_s16le', final]);
   log.info(`mix: input ${(+j.input_i).toFixed(1)} LUFS → target ${lufs} LUFS${hasVo ? `, music ducked ${duckDb} dB under voice` : ''}`);
   try { fs.unlinkSync(pre); } catch { /* keep going */ }
   return { file: final };

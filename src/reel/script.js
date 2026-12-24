@@ -1,6 +1,6 @@
 /* A reel's script: what is said, scene by scene, checked before anything is made and approved by a
    person. The approval is tied to the exact spoken words, so changing a line asks again. */
-import { hash, words } from '../util.js';
+import { hash, words, FlexitError } from '../util.js';
 import { SLOP } from '../kit.js';
 import { GOALS, hookById } from './hooks.js';
 
@@ -14,7 +14,17 @@ export function estimateSeconds(script) {
 }
 
 /** The part of the script a person approves: every spoken line, in order. */
-export const scriptHash = (script) => hash('script1', (script.scenes || []).map((s) => [s.id, String(s.vo || '').trim()]));
+export const scriptHash = (script) => hash('script1', (script.scenes || []).map((s) => [s.id, String(s.vo || '').trim()]), ...(script.variants?.length ? [script.variants.map((v) => [v.id, String(v.vo || '').trim()])] : []));
+
+export const VARIANT_ID = /^[a-z0-9]{1,12}$/;
+/** The script with one variant's opening line in place of the first scene's. */
+export function withVariant(script, id) {
+  if (!id) return script;
+  const v = (script.variants || []).find((x) => x.id === id);
+  if (!v) throw new FlexitError(`No variant "${id}" in this script`, (script.variants || []).length ? `Variants: ${script.variants.map((x) => x.id).join(', ')}` : 'Add "variants" to script.json.');
+  const [first, ...rest] = script.scenes;
+  return { ...script, variants: undefined, hook: { formula: v.formula || '', options: [] }, scenes: [{ ...first, vo: v.vo, show: v.show || first.show, source: v.source }, ...rest] };
+}
 
 const SLOW_START = /^(hi|hey|hello|welcome|good (morning|evening)|today|in this (video|reel)|so,? today|let me tell|did you know|my name is|i'?m going to)\b/i;
 const BAIT = /\b(like and (subscribe|follow)|smash (that|the)|double tap|don'?t forget to (like|follow|subscribe))\b/i;
@@ -70,6 +80,23 @@ export function lintScript(script) {
   if (sec > 90) add('error', null, `runs about ${sec.toFixed(0)}s; reels in this mode stop at 90s`);
   else if (sec > want * 1.25) add('warn', null, `runs about ${sec.toFixed(0)}s, over the ${want}s planned`, 'cut a scene, not the pauses');
   else if (sec < 10) add('warn', null, `runs about ${sec.toFixed(0)}s; there may not be enough here`);
+  // every other opening has to pass on its own, because each one is posted on its own
+  const vs = script.variants;
+  if (vs != null && !Array.isArray(vs)) add('error', null, '"variants" is a list of { "id", "vo", "show" }');
+  else if (vs?.length) {
+    if (vs.length > 4) add('error', null, `${vs.length} variants; four is the most, and each needs its own views to compare`);
+    const seen = new Set(), said = new Map([[plain(sc[0].vo), 'the main opening']]);
+    for (const v of vs) {
+      const at = `${sc[0].id}, variant ${v?.id}`;
+      if (!v || !VARIANT_ID.test(v.id || '') || v.id === 'main') { add('error', at, 'a variant needs an "id" of up to 12 lowercase letters or numbers, and not "main"'); continue; }
+      if (seen.has(v.id)) add('error', at, `variant "${v.id}" is there twice`);
+      seen.add(v.id);
+      if (said.has(plain(v.vo))) add('error', at, `says the same as ${said.get(plain(v.vo))}`, 'a test needs two different openings');
+      said.set(plain(v.vo), `variant ${v.id}`);
+      const shared = new Set(out.map((i) => i.msg));
+      for (const i of lintScript(withVariant({ ...script, variants: [v] }, v.id))) if ((i.scene === sc[0].id || /unknown hook/.test(i.msg)) && !shared.has(i.msg)) add(i.level, at, i.msg, i.fix);
+    }
+  }
   return out;
 }
 
@@ -83,6 +110,7 @@ export function scriptMarkdown(script, issues = lintScript(script)) {
     if (s.show) L.push(`On screen: ${s.show}`, '');
     if (s.source) L.push(`Source: ${s.source}`, '');
   }
+  if (script.variants?.length) L.push('## Openings to test', '', 'Each one is a second version of the reel that differs only in its first line.', '', ...script.variants.map((v) => `- **${v.id}**: ${v.vo}${v.source ? ` (source: ${v.source})` : ''}`), '');
   if (script.hook?.options?.length) L.push('## Other openings', '', ...script.hook.options.map((o) => `- ${o}`), '');
   if (issues.length) L.push('## Worth fixing', '', ...issues.map((i) => `- ${i.level === 'error' ? '**Must fix**' : 'Consider'}${i.scene ? ` (${i.scene})` : ''}: ${i.msg}${i.fix ? `. ${i.fix[0].toUpperCase()}${i.fix.slice(1)}` : ''}`), '');
   return L.join('\n');

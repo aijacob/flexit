@@ -196,6 +196,13 @@ export async function runChecks(P, { browser, outputs = {}, gif = null } = {}) {
   // ---------- voice ----------
   // ---------- spoken repeats (brand names that sound like a phrase in the same line) ----------
   const pron = { ...(cfg.pronounce || {}), ...(tl.pronounce || {}) };
+  // a translation is often longer than the words it covers; nobody reads faster because of it
+  if (tl.captions.lines && tl.captions.enabled) for (const s of tl.scenes) {
+    const line = String(tl.captions.lines[s.id] || '').trim(), clip = P.voice?.clips?.[s.id];
+    if (s.vo && !line) { add('error', 'caption-missing', `scene "${s.id}" has no ${tl.captions.lang} caption`, { scene: s.id }); continue; }
+    const cps = clip ? line.length / Math.max(0.5, clip.dur) : 0;
+    if (cps > 22) add('warn', 'caption-speed', `the ${tl.captions.lang} caption in scene "${s.id}" runs at ${cps.toFixed(0)} characters a second; over 20 is hard to read`, { scene: s.id, fix: 'shorten the translation' });
+  }
   for (const s of tl.scenes) if (s.vo && tl.audio.voice.enabled) for (const r of spokenRepeats(s.vo, pron)) add('warn', 'vo-repeat', `voiceover in scene "${s.id}" says "${r}" twice once pronounced: "${s.vo}"`, { scene: s.id, fix: 'reword the line so the name and the phrase do not echo' });
   if (voice?.provider === 'system') add('warn', 'voice', 'voiceover used the operating system voice; install kokoro-js or set ELEVENLABS_API_KEY for a natural voice');
 

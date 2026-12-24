@@ -43,13 +43,18 @@ Reuse a video you already have
 Reels: many short videos from one project
   flexit reel hooks [--goal save] [--group belief]   Opening lines that work, with what each needs to be true
   flexit reel new "<topic>" [--goal comment] [--length 35] [--series "name"]   Start a reel
+  flexit reel plan <topics.txt|csv|json> [--goal save] [--series "name"]   Start many reels, each with its own openings
   flexit reel script <name>             Check the script and write script.md to read
   flexit reel approve <name...>         Say yes to the words (needed before anything is made)
   flexit reel tasks <name> [--scene id] What each scene needs, with exact word times (--json for agents)
   flexit reel check <name> [--scene id] Stills and checks for a reel, or for one scene on its own
-  flexit reel render <name...> | --all  Render video and cover; --all takes every reel that is waiting
-  flexit reel export <name...> | --all  Hand finished reels to primetime (--start 2027-01-04 --time 09:00,19:30)
+  flexit reel voice <name> [take.m4a]   Use your own voice: read the script in one take, mistakes and all (--clear undoes it)
+  flexit reel captions <name> --lang ar Captions in another language, for a second version of the video
+  flexit reel render <name...> | --all  Render what changed, with covers, other openings and languages (--only b for one)
+  flexit reel export <name...> | --all  Hand finished reels to primetime (--start 2027-01-04 --time 09:00,19:30, --only b for one version)
   flexit reel list                      Where every reel stands and what it needs next
+  flexit reel board                     One local page with every reel, its words, versions and results
+  flexit reel results [name] [--views 2400 --saves 61 --only b] | --from insights.csv   Record numbers, see what works
 
 For agents
   flexit mcp [--root dir]               Run as an MCP server over stdio (status, brief, check, preview, render, kit)
@@ -71,7 +76,7 @@ ${c.bold('Keys')} (all optional)
 `;
 
 // Flags that never take a value, so `--draft timeline.json` keeps the file as a positional.
-const BOOL = new Set(['project', 'force', 'approved', 'dark', 'draft', 'full', 'mobile', 'quick', 'stems', 'photo', 'fast', 'example', 'guide', 'json', 'list', 'quiet', 'help', 'sheet', 'yes', 'no-burn', 'all', 'ai-label']);
+const BOOL = new Set(['project', 'force', 'approved', 'dark', 'draft', 'full', 'mobile', 'quick', 'stems', 'photo', 'fast', 'example', 'guide', 'json', 'list', 'quiet', 'help', 'sheet', 'yes', 'no-burn', 'all', 'ai-label', 'clear']);
 
 function parse(argv) {
   const args = { _: [] };
@@ -152,8 +157,8 @@ export async function main(argv) {
   const a = parse(argv);
   if (a.quiet) setQuiet(true);
   const cmd = a._[0];
+  if (cmd === 'version' || a.version) { console.log(readJSON(path.join(pkgRoot(), 'package.json')).version); return 0; }
   if (!cmd || a.help || cmd === 'help') { console.log(HELP); return 0; }
-  if (cmd === '--version' || cmd === 'version' || a.version) { console.log(readJSON(path.join(pkgRoot(), 'package.json')).version); return 0; }
   const common = { formats: a.formats, voice: a.voice === false ? false : undefined, music: a.music === false ? false : undefined, captions: a.captions === false ? false : undefined, draft: !!a.draft, out: a.out, autofit: a.autofit };
 
   switch (cmd) {
@@ -369,7 +374,7 @@ async function reelCommand(a) {
       const { HOOKS, HOOK_GROUPS, GOALS, suggestHooks } = await import('./reel/hooks.js');
       if (a.goal && !GOALS[a.goal]) throw new FlexitError(`Unknown goal "${a.goal}"`, `Goals: ${Object.keys(GOALS).join(', ')}`);
       if (a.group && !HOOK_GROUPS[a.group]) throw new FlexitError(`Unknown group "${a.group}"`, `Groups: ${Object.keys(HOOK_GROUPS).join(', ')}`);
-      const list = suggestHooks({ goal: a.goal, group: a.group, count: a.limit ? +a.limit : HOOKS.length });
+      const list = suggestHooks({ goal: a.goal, group: a.group, count: a.limit ? +a.limit : HOOKS.length, favour: (await import('./reel/results.js')).learn(R.reelNames().map((n) => R.openReel(n))).favour });
       if (a.json) { console.log(JSON.stringify(list, null, 2)); return 0; }
       for (const g of Object.keys(HOOK_GROUPS)) {
         const mine = list.filter((h) => h.group === g);
@@ -384,6 +389,76 @@ async function reelCommand(a) {
       log.ok(`${rel(r.script)} ${c.dim('(write the scenes, then `flexit reel script ' + r.name + '`)')}`);
       console.log(`\nOpenings that suit this goal:`);
       for (const h of r.hooks) console.log(`  ${c.orange(h.id.padEnd(18))} ${h.pattern}`);
+      return 0;
+    }
+    case 'plan': {
+      if (!names[0]) throw new FlexitError('Usage: flexit reel plan <topics.txt|csv|json>', 'A text file with one topic per line is enough. A CSV can add goal, audience, length, series and keywords.');
+      const r = await R.planReels(names[0], { goal: a.goal, series: a.series });
+      if (a.json) { console.log(JSON.stringify(r, null, 2)); return 0; }
+      for (const m of r.made) console.log(`${c.bold(m.name.padEnd(36))} ${c.dim(m.goal.padEnd(8))} ${m.hooks.map((h) => c.orange(h.id)).join(', ')}`);
+      if (r.skipped.length) log.info(`already here: ${r.skipped.join(', ')}`);
+      log.ok(`${r.made.length} reel${r.made.length === 1 ? '' : 's'} started ${c.dim('(write each script.json, then `flexit reel board` shows them together)')}`);
+      return 0;
+    }
+    case 'voice': {
+      const V = await import('./reel/voice.js'), r = R.openReel(one());
+      if (a.clear) { if (!V.clearVoice(r)) log.info(`${r.name} already uses the generated voice`); return 0; }
+      if (!names[1]) {
+        const gaps = V.voiceGaps(r), lines = V.linesToRead(r.data).filter((l) => !V.readVoice(r.dir) || gaps.includes(l.key));
+        if (!lines.length) { log.ok(`${r.name} uses your recording for every line`); return 0; }
+        console.log(`\n${c.bold('Read this out, in one recording')}\n`);
+        for (const l of lines) console.log(`  ${l.vo}\n`);
+        log.info('Leave a short pause between lines. If you trip, stop, breathe and say the whole line again; the last good one is used.');
+        log.info(`Then: flexit reel voice ${r.name} your-recording.m4a`);
+        return 0;
+      }
+      if (!R.approvalOf(r).ok) log.warn('this script is not approved yet; a line that changes later has to be read again');
+      const out = await V.useRecording(r, names[1], { language: a.language || 'en', model: a.model });
+      for (const l of out) {
+        if (l.match >= V.GOOD) log.ok(`${l.key}: ${l.seconds.toFixed(1)}s${l.takes > 1 ? c.dim(` (take ${l.takes} of ${l.takes})`) : ''}${l.match < 0.9 ? c.yellow(` heard "${l.heard}"`) : ''}`);
+        else if (l.kept) log.info(`${l.key}: not in this recording, keeping the earlier one`);
+        else log.err(`${l.key}: ${l.heard ? `not close enough, heard "${l.heard}"` : 'not found'}. Read: "${l.vo}"`);
+      }
+      const bad = out.filter((l) => l.match < V.GOOD && !l.kept);
+      if (bad.length) { log.info(`Record ${bad.length === 1 ? 'that line' : `those ${bad.length} lines`} again on its own and run this with the new file; the rest is kept.`); return 2; }
+      log.info(`Listen to them in ${rel(path.join(r.dir, 'voice'))}, then \`flexit reel render ${r.name}\``);
+      return 0;
+    }
+    case 'captions': {
+      const Lg = await import('./reel/languages.js'), r = R.openReel(one());
+      if (!a.lang) { const have = Lg.languagesOf(r); if (!have.length) throw new FlexitError(`Usage: flexit reel captions ${r.name} --lang ar`); for (const l of have) { const e = Lg.lintLanguage(r, l).filter((i) => i.level === 'error').length; console.log(`${c.bold(Lg.languageName(l).padEnd(14))} ${e ? c.yellow(`${e} to finish`) : R.languageApproval(r, l).ok ? c.green('approved') : c.yellow('waiting for your yes')}`); } return 0; }
+      const f = Lg.startLanguage(r, a.lang);
+      if (f.todo) { log.ok(`${rel(f.file)} ${c.dim(`(${f.todo} line${f.todo === 1 ? '' : 's'} to translate: fill in each "text")`)}`); return 0; }
+      const issues = Lg.lintLanguage(r, a.lang);
+      issues.forEach(printIssue);
+      if (issues.some((i) => i.level === 'error')) return 2;
+      log.ok(`${Lg.languageName(a.lang)}: every line is translated ${c.dim(`(next: \`flexit reel approve ${r.name}\`)`)}`);
+      return 0;
+    }
+    case 'board': {
+      const { writeBoard } = await import('./reel/board.js');
+      const b = writeBoard();
+      log.ok(`${rel(b.file)} ${c.dim(`(${b.reels} reel${b.reels === 1 ? '' : 's'}${b.waiting ? `, ${b.waiting} waiting for your yes` : ''}; open it in a browser)`)}`);
+      return 0;
+    }
+    case 'results': {
+      const Rs = await import('./reel/results.js'), { verdictText } = await import('./reel/board.js');
+      if (typeof a.from === 'string') {
+        const r = Rs.importResults(a.from, (n) => R.openReel(n));
+        r.skipped.forEach((x) => log.warn(x));
+        log.ok(`${r.done.length} row${r.done.length === 1 ? '' : 's'} read`);
+        if (!r.done.length) return 2;
+      } else if (names[0] && Rs.METRICS.some((m) => a[m] != null)) {
+        const row = Rs.recordResult(R.openReel(names[0]), { views: a.views, reach: a.reach, likes: a.likes, comments: a.comments, saves: a.saves, shares: a.shares, follows: a.follows, clicks: a.clicks, watch: a.watch }, { cut: a.only || 'main', platform: a.platform || 'instagram' });
+        log.ok(`${names[0]} (${row.cut}, ${row.platform}): ${Rs.METRICS.filter((m) => row[m] != null).map((m) => `${row[m]} ${m}`).join(', ')}`);
+      }
+      const all = (names.length ? names : R.reelNames()).map((n) => R.openReel(n)), rows = all.flatMap((r) => Rs.readResults(r).map((p) => ({ reel: r.name, goal: r.data.goal, ...p }))), L = Rs.learn(R.reelNames().map((n) => R.openReel(n)));
+      const tests = all.flatMap((r) => Rs.compareCuts(r).map((v) => ({ reel: r.name, ...v })));
+      if (a.json) { console.log(JSON.stringify({ posts: rows, tests, hooks: L.groups }, null, 2)); return 0; }
+      if (!rows.length) { log.info('No numbers yet. Add some: `flexit reel results <name> --views 2400 --saves 61`'); return 0; }
+      for (const r of rows) { const m = Rs.GOAL_METRIC[r.goal]; console.log(`${c.bold(r.reel.padEnd(34))} ${r.cut.padEnd(6)} ${r.platform.padEnd(10)} ${String(r.views).padStart(8)} views ${c.dim(r[m] != null ? `${r[m]} ${m}, ${((100 * r[m]) / r.views).toFixed(2)}%` : `no ${m} recorded`)}`); }
+      for (const t of tests) log.info(`${t.reel} on ${t.platform}: ${verdictText(t)}`);
+      for (const g of L.groups) console.log(`  ${g.label}: ${g.enough ? `${g.lift.toFixed(1)}x the usual rate over ${g.reels} reels` : c.dim(`${g.reels} reel${g.reels === 1 ? '' : 's'} so far, too few to say`)}`);
       return 0;
     }
     case 'script': {
@@ -414,7 +489,7 @@ async function reelCommand(a) {
       return 0;
     }
     case 'check': {
-      const n = one(), r = a.scene ? await R.checkScene(n, a.scene) : await R.checkReel(n);
+      const n = one(), r = a.scene ? await R.checkScene(n, a.scene) : await R.checkReel(n, { cut: a.only });
       r.report.issues.filter((i) => i.level !== 'info').forEach((i) => printIssue({ ...i, scene: null, msg: `${i.code}${i.format ? ` [${i.format}]` : ''}: ${i.msg}` }));
       if (r.missing?.length) log.info(`plain text stands in for: ${r.missing.join(', ')}`);
       if (r.designed === false) log.info('this scene has no file yet; plain text stands in');
@@ -424,15 +499,15 @@ async function reelCommand(a) {
     case 'render': {
       const list = pick(['render', 'checks']);
       if (!list.length) { log.ok('Nothing is waiting to render. `flexit reel list` shows what each reel needs.'); return 0; }
-      const out = await R.renderBatch(list, { draft: !!a.draft, workers: a.workers ? +a.workers : undefined });
+      const out = await R.renderBatch(list, { draft: !!a.draft, only: a.only, workers: a.workers ? +a.workers : undefined });
       console.log('');
-      for (const r of out) console.log(r.failed ? `${c.red('✗')} ${r.name.padEnd(28)} ${r.failed}` : `${r.errors ? c.red('✗') : c.green('✓')} ${r.name.padEnd(28)} ${r.seconds.toFixed(1)}s video ${c.dim(`made in ${r.took.toFixed(0)}s, ${r.errors} errors, ${r.warnings} warnings`)}`);
+      for (const r of out) console.log(r.failed ? `${c.red('✗')} ${r.name.padEnd(28)} ${r.failed}` : `${r.errors ? c.red('✗') : c.green('✓')} ${r.name.padEnd(28)} ${r.seconds.toFixed(1)}s video${r.versions.length > 1 || r.versions[0].id !== 'main' ? ` (${r.versions.map((v) => v.id).join(', ')})` : ''} ${c.dim(`made in ${r.took.toFixed(0)}s, ${r.errors} errors, ${r.warnings} warnings`)}`);
       return out.some((r) => r.failed || r.errors) ? 2 : 0;
     }
     case 'export': {
       const { exportReels } = await import('./reel/handoff.js');
       const list = pick(['ready', 'exported']);
-      const r = exportReels(list, { start: typeof a.start === 'string' ? a.start : undefined, times: typeof a.time === 'string' ? a.time.split(',') : undefined, aiLabel: !!a['ai-label'] });
+      const r = exportReels(list, { start: typeof a.start === 'string' ? a.start : undefined, times: typeof a.time === 'string' ? a.time.split(',') : undefined, aiLabel: !!a['ai-label'], cut: a.only });
       for (const s of r.skipped) log.info(`skipped ${s}: primetime cannot post this video there`);
       log.ok(`${rel(r.csv)} and primetime.json ${c.dim(`(${r.posts.length} posts from ${list.length} reel${list.length === 1 ? '' : 's'})`)}`);
       log.info(`next: primetime import ${rel(r.csv)} --dry-run, then again with --approval required`);
@@ -446,7 +521,7 @@ async function reelCommand(a) {
       for (const r of rows) console.log(`${c.bold(r.name.padEnd(30))} ${(r.stage === 'ready' || r.stage === 'exported' ? c.green : c.yellow)(r.stage.padEnd(10))} ${c.dim(r.next)}`);
       return 0;
     }
-    default: throw new FlexitError(`Unknown "flexit reel ${sub}"`, 'Use hooks, new, script, approve, tasks, check, render, export or list.');
+    default: throw new FlexitError(`Unknown "flexit reel ${sub}"`, 'Use hooks, new, plan, script, approve, voice, captions, tasks, check, render, export, list, board or results.');
   }
 }
 

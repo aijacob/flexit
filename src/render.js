@@ -8,7 +8,7 @@ import { renderMusic } from './audio/music.js';
 import { renderSfx } from './audio/sfx.js';
 import { mixdown, loadMusicFile } from './audio/mix.js';
 import { writeWav } from './audio/wav.js';
-import { buildCues, readingCues, writeSrt, writeVtt, sceneWords } from './captions.js';
+import { buildCues, readingCues, translatedClips, writeSrt, writeVtt, sceneWords } from './captions.js';
 import { runChecks, readingNeed } from './checks.js';
 import { writeCredits } from './kit.js';
 import { ffmpeg, ffmpegPipe, mkdirp, log, FlexitError, cpuCount, cacheRoot, writeJSON, readJSON, exists, c, probe } from './util.js';
@@ -28,11 +28,13 @@ export async function plan(file, opts = {}) {
   const notes = resolveTiming(tl, durations);
   for (const n of notes) log.info(n);
   const termTitle = cfg.terminalTitle || (tl.brand.name ? tl.brand.name.toLowerCase().replace(/\s+/g, '-') : 'zsh');
-  let cues, voWords, prep, extra;
+  let cues, voWords, prep, extra, capClips = {};
   const build = async () => {
     // a scene can switch its burned-in captions off ("captions": false) when its own text is the caption
-    const quiet = new Set(tl.scenes.filter((s) => s.captions === false || (s.captions !== true && (s.type === 'slam' || (s.type === 'title' && s.sync)))).map((s) => s.id));
-    cues = tl.captions.enabled ? buildCues(tl, voice.clips).filter((q) => !quiet.has(q.scene)) : [];
+    const quiet = new Set(tl.scenes.filter((s) => s.captions === false || (s.captions !== true && (s.type === 'slam' || (s.type === 'title' && s.sync)) && !tl.captions.lines)).map((s) => s.id));
+    // translated captions replace the spoken words on screen; the voice stays as it is
+    capClips = tl.captions.lines ? translatedClips(voice.clips, tl.captions.lines) : voice.clips;
+    cues = tl.captions.enabled ? buildCues(tl, capClips).filter((q) => !quiet.has(q.scene)) : [];
     voWords = sceneWords(tl, voice.clips);
     prep = await prepare(tl, { workDir, cacheDir });
     extra = { cues, voWords, termTitle };
@@ -69,7 +71,7 @@ export async function plan(file, opts = {}) {
       }
     } finally { await browser.close(); }
   }
-  return { tl, voice, cues, voWords, prep, outDir, workDir, cacheDir, cfg, extra };
+  return { tl, voice, capClips, cues, voWords, prep, outDir, workDir, cacheDir, cfg, extra };
 }
 
 function dropAndOutro(tl) {
@@ -177,7 +179,7 @@ export async function render(file, opts = {}) {
     const mix = await mixdown({ duration: tl.duration, music, sfx, vo, workDir, lufs: tl.audio.lufs });
 
     // 3. captions files
-    if (tl.captions.enabled && Object.keys(voice.clips).length) { const rc = readingCues(tl, voice.clips); writeSrt(path.join(outDir, 'captions.srt'), rc); writeVtt(path.join(outDir, 'captions.vtt'), rc); }
+    if (tl.captions.enabled && Object.keys(voice.clips).length) { const rc = readingCues(tl, P.capClips), tag = tl.captions.lines ? `.${tl.captions.lang}` : ''; writeSrt(path.join(outDir, `captions${tag}.srt`), rc); writeVtt(path.join(outDir, `captions${tag}.vtt`), rc); }
 
     // 4. video per format
     const workers = opts.workers || Math.max(2, Math.min(6, cpuCount() - 1));
@@ -215,7 +217,7 @@ export async function render(file, opts = {}) {
       music: tl.audio.music.enabled ? (tl.audio.music.source === 'file' ? { file: tl.audio.music.file, credit: tl.audio.music.credit } : { generated: true, mood: tl.audio.music.mood }) : null,
       scenes: tl.scenes.map((s) => ({ id: s.id, type: s.type, start: s.start, dur: s.dur, vo: s.vo || null, chapter: s.chapter || null, title: [s.heading, s.title, s.text].find((x) => typeof x === 'string' && x.trim())?.replace(/[*_=]/g, '').split('\n')[0].slice(0, 60) || null })),
       outputs: Object.fromEntries(Object.entries(outputs).map(([k, v]) => [k, { video: path.basename(v.video), poster: path.basename(v.poster) }])),
-      captions: cues.length ? { srt: 'captions.srt', vtt: 'captions.vtt', cues: cues.length } : null,
+      captions: cues.length ? { srt: `captions${tl.captions.lines ? `.${tl.captions.lang}` : ''}.srt`, vtt: `captions${tl.captions.lines ? `.${tl.captions.lang}` : ''}.vtt`, cues: cues.length, ...(tl.captions.lines ? { language: tl.captions.lang } : {}) } : null,
       readme: gif ? { gif: 'readme.gif', mp4: 'readme.mp4' } : null,
     };
     writeJSON(path.join(outDir, 'flexit.json'), manifest);

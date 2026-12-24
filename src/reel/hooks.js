@@ -70,13 +70,14 @@ export const hookById = (id) => HOOKS.find((h) => h.id === id) || null;
 
 /**
  * Formulas for a goal, one per group before any group repeats, so the options differ in kind.
- * `avoid` lists formulas recent reels already used.
+ * `avoid` lists formulas recent reels already used; `favour` lists groups that have done well here, best first.
  */
-export function suggestHooks({ goal, group, count = 6, avoid = [] } = {}) {
+export function suggestHooks({ goal, group, count = 6, avoid = [], favour = [] } = {}) {
   let list = HOOKS.filter((h) => (!goal || h.goals.includes(goal)) && (!group || h.group === group));
   const fresh = list.filter((h) => !avoid.includes(h.id));
   if (fresh.length >= Math.min(count, 3)) list = fresh;
-  const by = Object.keys(HOOK_GROUPS).map((g) => list.filter((h) => h.group === g));
+  const order = [...favour.filter((g) => HOOK_GROUPS[g]), ...Object.keys(HOOK_GROUPS).filter((g) => !favour.includes(g))];
+  const by = order.map((g) => list.filter((h) => h.group === g));
   const out = [];
   for (let i = 0; out.length < Math.min(count, list.length); i++) for (const g of by) if (g[i] && out.length < count) out.push(g[i]);
   return out;

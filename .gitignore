@@ -7,6 +7,8 @@ node_modules/
 examples/reels/flexit/reels/*/*.mp4
 examples/reels/flexit/reels/*/*.jpg
 examples/reels/flexit/reels/*/state.json
+examples/reels/flexit/reels/*/cuts/
+**/flexit/reels/board.html
 examples/*/flexit/*.mp4
 examples/*/flexit/*.jpg
 examples/*/flexit/*.gif

@@ -12,6 +12,38 @@ const BUNDLED = {
   'Archivo Black': { pkg: '@fontsource/archivo-black', slug: 'archivo-black', weights: [400], display: { weight: 400, track: '-0.03em', lh: '0.98' } },
 };
 
+/** Scripts captions can be written in, besides plain Latin. Each ships with FlexIt. */
+const SCRIPTS = {
+  arabic: { family: 'IBM Plex Sans Arabic', pkg: '@fontsource/ibm-plex-sans-arabic', slug: 'ibm-plex-sans-arabic', weights: [500, 600, 700], rtl: true },
+  devanagari: { family: 'Noto Sans Devanagari', pkg: '@fontsource/noto-sans-devanagari', slug: 'noto-sans-devanagari', weights: [500, 600, 700, 800] },
+  ...Object.fromEntries(['cyrillic', 'greek', 'vietnamese', 'latin-ext'].map((k) => [k, { family: 'Inter', pkg: '@fontsource/inter', slug: 'inter', weights: [600, 700, 800] }])),
+  latin: { family: 'Inter' },
+};
+const RANGES = [
+  ['arabic', /[\u0600-\u06ff\u0750-\u077f\ufb50-\ufdff\ufe70-\ufeff]/g], ['devanagari', /[\u0900-\u097f]/g], ['cyrillic', /[\u0400-\u045f\u0490\u0491\u04b0\u04b1]/g], ['greek', /[\u0370-\u03ff]/g],
+  ['vietnamese', /[\u0102\u0103\u0110\u0111\u0128\u0129\u0168\u0169\u01a0\u01a1\u01af\u01b0\u1ea0-\u1ef9]/g], ['latin-ext', /[\u0100-\u024f\u1e00-\u1e9f]/g], ['latin', /[a-z\u00c0-\u00ff]/gi],
+];
+
+/** The script a text is mostly written in, or null when it holds letters FlexIt has no font for. */
+export function scriptOf(text) {
+  let rest = String(text || '').normalize('NFC');
+  const seen = {};
+  for (const [k, re] of RANGES) { seen[k] = (rest.match(re) || []).length; rest = rest.replace(re, ''); }
+  if (/\p{L}/u.test(rest)) return null;
+  // names stay in Latin letters inside another script, so any other script wins over Latin
+  const other = RANGES.map(([k]) => k).filter((k) => k !== 'latin' && k !== 'latin-ext').sort((a, b) => seen[b] - seen[a])[0];
+  return seen[other] ? other : seen['latin-ext'] ? 'latin-ext' : 'latin';
+}
+
+/** @font-face CSS for translated captions: { css, family, rtl }. */
+export function captionFont(text, font, base) {
+  const key = scriptOf(text), s = SCRIPTS[key] || SCRIPTS.latin;
+  const rtl = /[\u0590-\u08ff\ufb1d-\ufefc]/.test(text);
+  if (font?.src) return { css: faceCSS(font.family || 'Caption', font.weight || 700, fsUrl(path.resolve(base, font.src))), family: font.family || 'Caption', rtl };
+  const dir = s.pkg && moduleDir(s.pkg);
+  return { css: dir ? s.weights.map((w) => faceCSS('Caption Script', w, fsUrl(path.join(dir, 'files', `${s.slug}-${key}-${w}-normal.woff2`)))).join('\n') : '', family: dir ? 'Caption Script' : s.family, rtl };
+}
+
 function faceCSS(family, weight, url, style = 'normal') {
   return `@font-face{font-family:"${family}";font-style:${style};font-weight:${weight};font-display:block;src:url("${url}") format("${url.endsWith('.woff2') ? 'woff2' : url.endsWith('.woff') ? 'woff' : url.endsWith('.otf') ? 'opentype' : 'truetype'}");}`;
 }

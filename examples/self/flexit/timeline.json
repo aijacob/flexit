@@ -90,7 +90,7 @@
       "beats": 6,
       "heading": "Ship it from CI",
       "filename": ".github/workflows/release.yml",
-      "code": "- uses: aijacob/flexit@v1\n  with:\n    timeline: flexit/timeline.json\n    attach-to-release: true",
+      "code": "- uses: aijacob/flexit@v0.4.0\n  with:\n    timeline: flexit/timeline.json\n    attach-to-release: true",
       "highlight": [
         1
       ],
