@@ -1,5 +1,5 @@
 name: FlexIt launch video
-description: Render a launch video (voiceover, original music, subtitles, 16:9 / 9:16 / 1:1, README GIF) from flexit/timeline.json, and optionally attach it to a release.
+description: Render a launch video from flexit/timeline.json, with voiceover, music and subtitles. Can attach it to a release.
 author: Athul Iyju Jacob
 branding:
   icon: film
