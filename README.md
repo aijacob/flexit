@@ -266,4 +266,10 @@ Several ideas in this release, among them the newer transitions, charts drawn on
 
 ## License
 
-MIT © Athul Iyju Jacob
+Apache 2.0 © Athul Iyju Jacob
+
+**Using FlexIt in your own project?** If you share it or something built on it, keep the [NOTICE](https://github.com/aijacob/flexit/blob/main/NOTICE) file with it, as the license asks. A visible credit is optional and always welcome:
+
+```md
+[![Made with FlexIt](https://img.shields.io/badge/made_with-FlexIt-blue)](https://github.com/aijacob/flexit)
+```

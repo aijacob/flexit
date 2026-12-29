@@ -5,6 +5,6 @@
   "author": { "name": "Athul Iyju Jacob", "email": "aijacob@oldport.ae", "url": "https://athuliyjujacob.com" },
   "homepage": "https://github.com/aijacob/flexit",
   "repository": "https://github.com/aijacob/flexit",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "keywords": ["launch-video", "video", "voiceover", "subtitles", "marketing", "skills"]
 }
