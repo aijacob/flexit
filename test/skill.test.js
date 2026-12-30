@@ -37,3 +37,10 @@ test('skill stays lean and every reference it names exists', () => {
   for (const m of skill.matchAll(/references\/([a-z-]+\.md)/g)) assert.ok(fs.existsSync(path.join(root, 'skills/flexit/references', m[1])), `missing references/${m[1]}`);
   assert.ok(!/—/.test(skill), 'no em dashes in the skill');
 });
+
+test('the plugin carries the same version as the package, so installed copies see updates', () => {
+  const read = (f) => JSON.parse(fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8'));
+  const { version } = read('package.json');
+  assert.equal(read('.claude-plugin/plugin.json').version, version);
+  assert.equal(read('.claude-plugin/marketplace.json').plugins[0].version, version);
+});
